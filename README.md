@@ -213,6 +213,7 @@ Run `python -m zepp_export serve` to launch a local web dashboard at `http://loc
 - **Sleep Architecture**: Stacked bar showing light/deep/REM/awake duration
 - **Stress Timeline**: 5-minute intervals with colored zones (relaxed/normal/medium/high)
 - **Training Load Chart**: ATL (fatigue) vs CTL (fitness) over time with TSB balance -- the "free TrainingPeaks" feature
+- **Monthly Stress View**: 30-day stress overview averaged into 2-hour intervals, accessible from the header
 
 Data is cached in `zepp_export/data/` as dated JSON files, shared with the monthly sync script, so the dashboard loads instantly after the first fetch and data persists across restarts.
 

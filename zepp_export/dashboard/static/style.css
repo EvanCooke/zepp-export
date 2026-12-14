@@ -25,6 +25,10 @@
     box-sizing: border-box;
 }
 
+.hidden {
+    display: none !important;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     background: var(--bg);
@@ -67,6 +71,12 @@ header h1 {
 }
 
 .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.header-day-controls {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -303,6 +313,61 @@ main {
     height: 200px;
 }
 
+.monthly-stress-card {
+    padding: 24px 28px;
+}
+
+.monthly-stress-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.monthly-stress-heading .chart-desc {
+    margin-top: 6px;
+    margin-bottom: 0;
+}
+
+.monthly-stress-legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.monthly-stress-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.zone-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.zone-dot.relaxed { background: var(--green); }
+.zone-dot.normal { background: var(--blue); }
+.zone-dot.medium { background: var(--orange); }
+.zone-dot.high { background: var(--red); }
+
+.monthly-stress-summary {
+    min-height: 1.25rem;
+    margin-top: 18px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.monthly-stress-chart-container {
+    height: 440px;
+    margin-top: 8px;
+}
+
 .chart-legend {
     font-size: 0.8rem;
     color: var(--text-muted);
@@ -406,8 +471,22 @@ footer a:hover {
         height: 220px;
     }
 
+    .monthly-stress-heading {
+        flex-direction: column;
+    }
+
+    .monthly-stress-chart-container {
+        height: 320px;
+    }
+
     .sleep-stats {
         flex-wrap: wrap;
+    }
+
+    .header-right,
+    .header-day-controls {
+        flex-wrap: wrap;
+        justify-content: center;
     }
 }
 

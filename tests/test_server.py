@@ -209,6 +209,17 @@ class TestDashboard:
         assert resp.status_code == 200
         assert b"zepp-export" in resp.data
 
+    def test_monthly_stress_view_is_wired_into_dashboard(self, client):
+        response = client.get("/")
+
+        assert b'id="btn-monthly"' in response.data
+        assert b'id="monthly-view"' in response.data
+        assert b'/static/monthly-stress.js' in response.data
+
+        script_response = client.get("/static/monthly-stress.js")
+        assert script_response.status_code == 200
+        assert b"MONTHLY_STRESS_DAYS = 30" in script_response.data
+
 
 class TestErrorHandling:
     """Test error responses from the API."""

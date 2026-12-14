@@ -16,16 +16,20 @@
         <span class="subtitle">Personal Health Dashboard</span>
     </div>
     <div class="header-right">
-        <button id="btn-prev" class="nav-btn" title="Previous day">&larr;</button>
-        <input type="date" id="date-picker">
-        <button id="btn-next" class="nav-btn" title="Next day">&rarr;</button>
-        <button id="btn-today" class="nav-btn">Today</button>
+        <div id="day-controls" class="header-day-controls">
+            <button id="btn-prev" class="nav-btn" title="Previous day">&larr;</button>
+            <input type="date" id="date-picker">
+            <button id="btn-next" class="nav-btn" title="Next day">&rarr;</button>
+            <button id="btn-today" class="nav-btn">Today</button>
+        </div>
+        <button id="btn-monthly" class="nav-btn">Monthly stress</button>
+        <button id="btn-monthly-back" class="nav-btn hidden">Back to day</button>
     </div>
 </header>
 
 <div id="sync-banner" class="sync-banner hidden"></div>
 
-<main>
+<main id="daily-view">
     <!-- Primary Summary Cards -->
     <section id="summary-cards" class="card-row">
         <div class="card summary-card" id="card-steps">
@@ -153,6 +157,27 @@
     </section>
 </main>
 
+<main id="monthly-view" class="hidden">
+    <section class="card chart-card monthly-stress-card">
+        <div class="monthly-stress-heading">
+            <div>
+                <h2>Stress — last 30 days</h2>
+                <p class="chart-desc">Each point is the average stress for a 2-hour interval. Gaps mean no readings were recorded.</p>
+            </div>
+            <div class="monthly-stress-legend" aria-label="Stress zones">
+                <span><i class="zone-dot relaxed"></i>Relaxed</span>
+                <span><i class="zone-dot normal"></i>Normal</span>
+                <span><i class="zone-dot medium"></i>Medium</span>
+                <span><i class="zone-dot high"></i>High</span>
+            </div>
+        </div>
+        <p id="monthly-stress-summary" class="monthly-stress-summary" aria-live="polite">Loading monthly stress…</p>
+        <div class="chart-container monthly-stress-chart-container">
+            <canvas id="chart-monthly-stress" aria-label="Average stress by two-hour interval over the last 30 days"></canvas>
+        </div>
+    </section>
+</main>
+
 <footer>
     <p>Powered by <a href="https://github.com/evankp/zepp-export" target="_blank">zepp-export</a> &mdash; Your health data belongs to you.</p>
 </footer>
@@ -166,6 +191,7 @@
 <script src="/static/heart-rate.js"></script>
 <script src="/static/sleep.js"></script>
 <script src="/static/stress.js"></script>
+<script src="/static/monthly-stress.js"></script>
 <script src="/static/activity.js"></script>
 <script src="/static/training-load.js"></script>
 <script src="/static/sport-load.js"></script>
