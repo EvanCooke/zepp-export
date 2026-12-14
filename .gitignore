@@ -30,4 +30,4 @@ Thumbs.db
 !examples/*.json
 
 # zepp-export local data
-~/.zepp-export/
+zepp_export/data/

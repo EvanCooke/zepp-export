@@ -1,7 +1,7 @@
 """Local Flask server for zepp-export.
 
 Serves health data as clean REST endpoints with a file-based cache.
-Data is cached in ~/.zepp-export/data/ as dated JSON files so it
+Data is cached in zepp_export/data/ as dated JSON files so it
 persists across restarts and is human-inspectable.
 
 Run with: python -m zepp_export serve --port 8080
@@ -17,7 +17,7 @@ from flask import Flask, jsonify, send_from_directory
 from .client import ZeppClient
 from .exceptions import ZeppAuthError, ZeppAPIError
 
-CACHE_DIR = Path.home() / ".zepp-export" / "data"
+CACHE_DIR = Path(__file__).resolve().parent / "data"
 
 
 def _cache_path(data_type: str, key: str) -> Path:
@@ -148,7 +148,7 @@ def create_app(client: ZeppClient) -> Flask:
     @app.route("/api/training-load")
     def api_training_load():
         today = datetime.now().strftime("%Y-%m-%d")
-        cache_key = f"training-load-{today}"
+        cache_key = today
         cached = _read_cache("training-load", cache_key)
         if cached is not None:
             return jsonify(cached)
@@ -165,7 +165,7 @@ def create_app(client: ZeppClient) -> Flask:
     def api_sport_load(date=None):
         if not date:
             date = datetime.now().strftime("%Y-%m-%d")
-        cache_key = f"sport-load-{date}"
+        cache_key = date
         if not _is_today(date):
             cached = _read_cache("sport-load", cache_key)
             if cached is not None:

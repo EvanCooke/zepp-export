@@ -177,6 +177,29 @@ class TestCaching:
             assert resp2.status_code == 200
             assert mock_client.get_heart_rate.call_count == 1  # still 1
 
+    def test_sport_load_uses_dated_sync_cache(self, client, mock_client, tmp_path):
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache("sport-load", "2026-02-06", [{"daily_load": 85}])
+
+            response = client.get("/api/sport-load/2026-02-06")
+
+            assert response.status_code == 200
+            assert response.get_json() == [{"daily_load": 85}]
+            mock_client.get_sport_load.assert_not_called()
+
+    def test_training_load_uses_dated_sync_cache(self, client, mock_client, tmp_path):
+        from datetime import datetime
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache("training-load", today, [{"atl": 45.2}])
+
+            response = client.get("/api/training-load")
+
+            assert response.status_code == 200
+            assert response.get_json() == [{"atl": 45.2}]
+            mock_client.get_training_load.assert_not_called()
+
 
 class TestDashboard:
     """Test that the dashboard page is served."""

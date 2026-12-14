@@ -500,13 +500,13 @@ def cmd_serve(args):
     client = get_client()
     port = args.port or 8080
 
-    from .server import create_app
+    from .server import CACHE_DIR, create_app
 
     app = create_app(client)
     print(f"zepp-export v{__version__} local server")
     print(f"Dashboard:  http://localhost:{port}")
     print(f"API:        http://localhost:{port}/api/heart-rate/2026-02-06")
-    print(f"Cache dir:  {Path.home() / '.zepp-export' / 'data'}")
+    print(f"Cache dir:  {CACHE_DIR}")
     print()
     print("Press Ctrl+C to stop.")
     print()

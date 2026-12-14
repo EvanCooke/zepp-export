@@ -104,6 +104,16 @@ Or run the example script:
 python examples/pull_all_health_data.py 2026-02-06
 ```
 
+To pull the most recent 30 days without re-fetching cached past dates:
+
+```bash
+python examples/pull_last_month.py
+```
+
+The script reuses `pull_all_health_data.py` once per day. Past data is stored as
+individual dated files in the repository's `zepp_export/data/` folder; cached past days are skipped.
+Today's data is always re-fetched and replaces existing dated cache files.
+
 ## Authentication
 
 Tokens are resolved in this order (most explicit wins):
@@ -204,7 +214,7 @@ Run `python -m zepp_export serve` to launch a local web dashboard at `http://loc
 - **Stress Timeline**: 5-minute intervals with colored zones (relaxed/normal/medium/high)
 - **Training Load Chart**: ATL (fatigue) vs CTL (fitness) over time with TSB balance -- the "free TrainingPeaks" feature
 
-Data is cached in `~/.zepp-export/data/` as dated JSON files, so the dashboard loads instantly after the first fetch and data persists across restarts.
+Data is cached in `zepp_export/data/` as dated JSON files, shared with the monthly sync script, so the dashboard loads instantly after the first fetch and data persists across restarts.
 
 The server also exposes clean REST endpoints you can use with any tool (Grafana, Home Assistant, custom scripts):
 
