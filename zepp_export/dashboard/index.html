@@ -6,6 +6,7 @@
     <title>zepp-export Dashboard</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -172,6 +173,11 @@
             </div>
         </div>
         <p id="monthly-stress-summary" class="monthly-stress-summary" aria-live="polite">Loading monthly stress…</p>
+        <div class="monthly-stress-toolbar" aria-label="Chart zoom controls">
+            <button id="btn-monthly-zoom-out" class="nav-btn" type="button" title="Zoom out">&minus;</button>
+            <button id="btn-monthly-zoom-in" class="nav-btn" type="button" title="Zoom in">+</button>
+            <button id="btn-monthly-zoom-reset" class="nav-btn" type="button" title="Reset zoom">Reset zoom</button>
+        </div>
         <div class="chart-container monthly-stress-chart-container">
             <canvas id="chart-monthly-stress" aria-label="Average stress by two-hour interval over the last 30 days"></canvas>
         </div>

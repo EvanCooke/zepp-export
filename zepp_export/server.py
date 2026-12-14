@@ -97,7 +97,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_heart_rate(date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("heart-rate", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -111,7 +111,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_sleep(date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("sleep", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -125,7 +125,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_steps(date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("steps", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -139,7 +139,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_stress(date, date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("stress", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -148,14 +148,9 @@ def create_app(client: ZeppClient) -> Flask:
     @app.route("/api/training-load")
     def api_training_load():
         today = datetime.now().strftime("%Y-%m-%d")
-        cache_key = today
-        cached = _read_cache("training-load", cache_key)
-        if cached is not None:
-            return jsonify(cached)
         try:
             data = client.get_training_load(today, today)
-            if not _is_empty(data):
-                _write_cache("training-load", cache_key, data)
+            _write_cache("training-load", today, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
             return jsonify({"error": str(e)}), 500
@@ -172,7 +167,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_sport_load(date, date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("sport-load", cache_key, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -186,7 +181,7 @@ def create_app(client: ZeppClient) -> Flask:
                 return jsonify(cached)
         try:
             data = client.get_phn(date, date)
-            if not _is_empty(data) and not _is_today(date):
+            if _is_today(date) or not _is_empty(data):
                 _write_cache("phn", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -232,8 +227,7 @@ def create_app(client: ZeppClient) -> Flask:
             else:
                 summary["stress"] = None
 
-            if not _is_today(date):
-                _write_cache("summary", date, summary)
+            _write_cache("summary", date, summary)
             return jsonify(summary)
         except (ZeppAuthError, ZeppAPIError) as e:
             return jsonify({"error": str(e)}), 500

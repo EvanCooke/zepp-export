@@ -31,3 +31,4 @@ Thumbs.db
 
 # zepp-export local data
 zepp_export/data/
+*.bat

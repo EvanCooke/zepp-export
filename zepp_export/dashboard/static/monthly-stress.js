@@ -11,6 +11,9 @@ const dayControls = document.getElementById('day-controls');
 const monthlyButton = document.getElementById('btn-monthly');
 const monthlyBackButton = document.getElementById('btn-monthly-back');
 const monthlyStressSummary = document.getElementById('monthly-stress-summary');
+const monthlyZoomOutButton = document.getElementById('btn-monthly-zoom-out');
+const monthlyZoomInButton = document.getElementById('btn-monthly-zoom-in');
+const monthlyZoomResetButton = document.getElementById('btn-monthly-zoom-reset');
 
 function showMonthlyStressView(show) {
     dailyView.classList.toggle('hidden', show);
@@ -24,6 +27,35 @@ function showMonthlyStressView(show) {
 
 monthlyButton.addEventListener('click', () => showMonthlyStressView(true));
 monthlyBackButton.addEventListener('click', () => showMonthlyStressView(false));
+
+function zoomMonthlyStress(factor) {
+    if (!monthlyStressChart) return;
+
+    const scale = monthlyStressChart.scales.x;
+    const fullRange = scale.options.max - scale.options.min;
+    const currentRange = scale.max - scale.min;
+    const center = scale.min + currentRange / 2;
+    const targetRange = Math.min(fullRange, Math.max(fullRange / 30, currentRange / factor));
+    let min = center - targetRange / 2;
+    let max = center + targetRange / 2;
+
+    if (min < scale.options.min) {
+        min = scale.options.min;
+        max = min + targetRange;
+    }
+    if (max > scale.options.max) {
+        max = scale.options.max;
+        min = max - targetRange;
+    }
+
+    monthlyStressChart.zoomScale('x', { min, max });
+}
+
+monthlyZoomOutButton.addEventListener('click', () => zoomMonthlyStress(0.8));
+monthlyZoomInButton.addEventListener('click', () => zoomMonthlyStress(1.25));
+monthlyZoomResetButton.addEventListener('click', () => {
+    if (monthlyStressChart) monthlyStressChart.resetZoom();
+});
 
 function stressReadingHour(time) {
     if (typeof time === 'number') {
@@ -191,6 +223,27 @@ function renderMonthlyStressChart(dates, points) {
             interaction: { mode: 'nearest', intersect: false },
             plugins: {
                 legend: { display: false },
+                zoom: {
+                    pan: {
+                        enabled: true,
+                        mode: 'x',
+                        threshold: 10,
+                    },
+                    zoom: {
+                        wheel: { enabled: true, speed: 0.05 },
+                        pinch: { enabled: true },
+                        drag: {
+                            enabled: true,
+                            backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                            borderColor: '#f59e0b',
+                            borderWidth: 1,
+                        },
+                        mode: 'x',
+                    },
+                    limits: {
+                        x: { min: minDate, max: maxDate, minRange: 24 * 60 * 60 * 1000 },
+                    },
+                },
                 tooltip: {
                     backgroundColor: '#1a1d27',
                     borderColor: '#2a2d3a',

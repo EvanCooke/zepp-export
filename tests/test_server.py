@@ -187,18 +187,36 @@ class TestCaching:
             assert response.get_json() == [{"daily_load": 85}]
             mock_client.get_sport_load.assert_not_called()
 
-    def test_training_load_uses_dated_sync_cache(self, client, mock_client, tmp_path):
+    def test_current_day_requests_refresh_and_replace_cache(
+        self, client, mock_client, tmp_path
+    ):
         from datetime import datetime
 
         today = datetime.now().strftime("%Y-%m-%d")
+        endpoints = [
+            (f"/api/heart-rate/{today}", "heart-rate", "get_heart_rate"),
+            (f"/api/sleep/{today}", "sleep", "get_sleep"),
+            (f"/api/steps/{today}", "steps", "get_steps"),
+            (f"/api/stress/{today}", "stress", "get_stress"),
+            ("/api/training-load", "training-load", "get_training_load"),
+            (f"/api/sport-load/{today}", "sport-load", "get_sport_load"),
+            (f"/api/phn/{today}", "phn", "get_phn"),
+            (f"/api/summary/{today}", "summary", None),
+        ]
+
         with patch("zepp_export.server.CACHE_DIR", tmp_path):
-            _write_cache("training-load", today, [{"atl": 45.2}])
+            for endpoint, data_type, client_method in endpoints:
+                _write_cache(data_type, today, {"stale": True})
+                if client_method:
+                    getattr(mock_client, client_method).return_value = []
 
-            response = client.get("/api/training-load")
+                response = client.get(endpoint)
 
-            assert response.status_code == 200
-            assert response.get_json() == [{"atl": 45.2}]
-            mock_client.get_training_load.assert_not_called()
+                assert response.status_code == 200
+                assert response.get_json() != {"stale": True}
+                assert _read_cache(data_type, today) == response.get_json()
+                if client_method:
+                    assert getattr(mock_client, client_method).called
 
 
 class TestDashboard:

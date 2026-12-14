@@ -41,6 +41,9 @@ cp .env.example .env
 # Edit .env with your token and user ID
 ```
 
+Set `ZEPP_TIMEZONE` in `.env` if your device uses another IANA timezone
+(for example, `Europe/Vienna`). The default is `Europe/Berlin`.
+
 ### 3. Use the CLI
 
 ```bash

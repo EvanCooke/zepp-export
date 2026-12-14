@@ -363,6 +363,13 @@ main {
     font-size: 0.85rem;
 }
 
+.monthly-stress-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+}
+
 .monthly-stress-chart-container {
     height: 440px;
     margin-top: 8px;
