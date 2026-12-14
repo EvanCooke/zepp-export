@@ -214,6 +214,19 @@
                 <span>75</span>
             </div>
         </div>
+        <div class="monthly-calendar-controls">
+            <button id="btn-calendar-picker" class="nav-btn" type="button" aria-expanded="false">
+                Choose calendars
+            </button>
+            <span id="monthly-calendar-status" class="monthly-calendar-status" aria-live="polite">
+                Calendar markers are optional.
+            </span>
+        </div>
+        <div id="monthly-calendar-picker" class="monthly-calendar-picker hidden">
+            <p id="monthly-calendar-help">Enter ICLOUD_USERNAME and ICLOUD_APP_PASSWORD in your local .env file, then restart the dashboard.</p>
+            <div id="monthly-calendar-options" class="monthly-calendar-options"></div>
+            <button id="btn-calendar-save" class="nav-btn" type="button">Save selection</button>
+        </div>
         <div class="monthly-phase-layout">
             <div class="monthly-phase-scroll">
                 <div id="monthly-phase-heatmap" class="monthly-phase-grid" role="grid" aria-label="Stress average heatmap by daily phase"></div>

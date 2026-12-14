@@ -217,8 +217,11 @@ Run `python -m zepp_export serve` to launch a local web dashboard at `http://loc
 - **Stress Timeline**: 5-minute intervals with colored zones (relaxed/normal/medium/high)
 - **Training Load Chart**: ATL (fatigue) vs CTL (fitness) over time with TSB balance -- the "free TrainingPeaks" feature
 - **Monthly Stress View**: 30-day stress overview averaged into 2-hour intervals, accessible from the header
+- **Calendar Flags**: Optional selected iCloud Calendar events displayed above the daily stress-phase heatmap
 
 Data is cached in `zepp_export/data/` as dated JSON files, shared with the monthly sync script, so the dashboard loads instantly after the first fetch and data persists across restarts.
+
+To enable calendar flags, create an Apple app-specific password and add `ICLOUD_USERNAME` and `ICLOUD_APP_PASSWORD` to your local `.env` file (never use your normal Apple password). Restart the server, open **Monthly stress**, click **Choose calendars**, select the calendars to display, and save the selection. iCloud is not contacted until you open the calendar picker or have previously selected calendars. Event titles are fetched only for the visible 30-day range and kept in server memory; the selected calendar IDs are stored in `~/.zepp-export/calendar-selection.json`.
 
 The server also exposes clean REST endpoints you can use with any tool (Grafana, Home Assistant, custom scripts):
 
@@ -230,7 +233,12 @@ GET /api/stress/2026-02-06
 GET /api/training-load
 GET /api/sport-load
 GET /api/summary/2026-02-06
+GET /api/calendar/calendars
+PUT /api/calendar/selection
+GET /api/calendar/events?from=2026-12-01&to=2026-12-30
 ```
+
+Calendar endpoints require the optional iCloud configuration described above.
 
 ## Roadmap
 

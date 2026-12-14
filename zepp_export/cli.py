@@ -21,6 +21,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from . import __version__
+from .calendar_sync import CalendarSyncError, create_calendar_sync_from_env
 from .client import ZeppClient
 from .exceptions import ZeppAuthError, ZeppAPIError
 from .export import export_csv, export_apple_health
@@ -502,7 +503,13 @@ def cmd_serve(args):
 
     from .server import CACHE_DIR, create_app
 
-    app = create_app(client)
+    try:
+        calendar_sync = create_calendar_sync_from_env()
+    except CalendarSyncError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
+    app = create_app(client, calendar_sync=calendar_sync)
     print(f"zepp-export v{__version__} local server")
     print(f"Dashboard:  http://localhost:{port}")
     print(f"API:        http://localhost:{port}/api/heart-rate/2026-02-06")

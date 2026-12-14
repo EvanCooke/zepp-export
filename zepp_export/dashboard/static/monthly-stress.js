@@ -13,6 +13,12 @@ const monthlyButton = document.getElementById('btn-monthly');
 const monthlyBackButton = document.getElementById('btn-monthly-back');
 const monthlyStressSummary = document.getElementById('monthly-stress-summary');
 const monthlyStressDescription = document.getElementById('monthly-stress-description');
+const monthlyCalendarPickerButton = document.getElementById('btn-calendar-picker');
+const monthlyCalendarPicker = document.getElementById('monthly-calendar-picker');
+const monthlyCalendarHelp = document.getElementById('monthly-calendar-help');
+const monthlyCalendarOptions = document.getElementById('monthly-calendar-options');
+const monthlyCalendarSaveButton = document.getElementById('btn-calendar-save');
+const monthlyCalendarStatus = document.getElementById('monthly-calendar-status');
 const monthlyZoomOutButton = document.getElementById('btn-monthly-zoom-out');
 const monthlyZoomInButton = document.getElementById('btn-monthly-zoom-in');
 const monthlyZoomResetButton = document.getElementById('btn-monthly-zoom-reset');
@@ -22,6 +28,19 @@ let monthlyStressBinHours = 2;
 let monthlyStressDates = null;
 let monthlyStressDailyData = null;
 let monthlyStressPriorDayData = null;
+let monthlyCalendars = [];
+let monthlySelectedCalendarIds = [];
+let monthlyCalendarEvents = [];
+let monthlyCalendarConfigured = false;
+
+const MONTHLY_CALENDAR_COLORS = [
+    '#a78bfa',
+    '#22d3ee',
+    '#f472b6',
+    '#a3e635',
+    '#facc15',
+    '#fb923c',
+];
 
 function showMonthlyStressView(show) {
     dailyView.classList.toggle('hidden', show);
@@ -30,11 +49,18 @@ function showMonthlyStressView(show) {
     monthlyButton.classList.toggle('hidden', show);
     monthlyBackButton.classList.toggle('hidden', !show);
 
-    if (show) loadMonthlyStress();
+    if (show) loadMonthlyDashboard();
 }
 
 monthlyButton.addEventListener('click', () => showMonthlyStressView(true));
 monthlyBackButton.addEventListener('click', () => showMonthlyStressView(false));
+monthlyCalendarPickerButton.addEventListener('click', async () => {
+    const expanded = monthlyCalendarPickerButton.getAttribute('aria-expanded') === 'true';
+    monthlyCalendarPickerButton.setAttribute('aria-expanded', String(!expanded));
+    monthlyCalendarPicker.classList.toggle('hidden', expanded);
+    if (!expanded) await loadMonthlyCalendarSettings();
+});
+monthlyCalendarSaveButton.addEventListener('click', saveMonthlyCalendarSelection);
 
 function zoomMonthlyStress(factor) {
     if (!monthlyStressChart) return;
@@ -203,6 +229,154 @@ async function loadMonthlyStress() {
     }
 }
 
+async function loadMonthlyDashboard() {
+    monthlyStressDates = null;
+    monthlyCalendarEvents = [];
+    monthlyCalendarStatus.textContent = 'Checking saved calendar selection…';
+
+    await loadMonthlyStress();
+    await loadMonthlyCalendarEvents();
+}
+
+async function calendarApiFetch(path, options) {
+    let response;
+    try {
+        response = await fetch(`${API}${path}`, options);
+    } catch (error) {
+        throw new Error('Could not reach the local calendar API.');
+    }
+
+    let payload;
+    try {
+        payload = await response.json();
+    } catch (error) {
+        throw new Error('The local calendar API returned an invalid response.');
+    }
+
+    if (!response.ok) {
+        throw new Error(payload.error || `Calendar request failed (${response.status}).`);
+    }
+    return payload;
+}
+
+async function loadMonthlyCalendarSettings() {
+    monthlyCalendarConfigured = false;
+    try {
+        const result = await calendarApiFetch('/api/calendar/calendars');
+        monthlyCalendarConfigured = result.configured === true;
+        monthlyCalendars = result.calendars || [];
+        monthlySelectedCalendarIds = result.selected_ids || [];
+
+        if (!monthlyCalendarConfigured) {
+            monthlyCalendarHelp.textContent =
+                'Set ICLOUD_USERNAME and ICLOUD_APP_PASSWORD in your local .env file, then restart the dashboard.';
+            monthlyCalendarStatus.textContent = 'iCloud Calendar is not configured.';
+            monthlyCalendarOptions.replaceChildren();
+            monthlyCalendarSaveButton.disabled = true;
+            return;
+        }
+
+        monthlyCalendarHelp.textContent =
+            'Choose which calendars to show above each day. Event titles stay on this local dashboard.';
+        monthlyCalendarSaveButton.disabled = false;
+        renderMonthlyCalendarOptions();
+        monthlyCalendarStatus.textContent =
+            `${monthlySelectedCalendarIds.length} calendar(s) selected.`;
+    } catch (error) {
+        monthlyCalendars = [];
+        monthlySelectedCalendarIds = [];
+        monthlyCalendarOptions.replaceChildren();
+        monthlyCalendarSaveButton.disabled = true;
+        monthlyCalendarStatus.textContent = `Calendar sync failed: ${error.message}`;
+        monthlyCalendarHelp.textContent =
+            'Check the iCloud credentials and network connection, then reopen this view.';
+    }
+}
+
+function renderMonthlyCalendarOptions() {
+    monthlyCalendarOptions.replaceChildren();
+
+    monthlyCalendars.forEach((calendar, index) => {
+        const label = document.createElement('label');
+        label.className = 'monthly-calendar-option';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = calendar.id;
+        checkbox.dataset.calendarId = calendar.id;
+        checkbox.checked = monthlySelectedCalendarIds.includes(calendar.id);
+
+        const swatch = document.createElement('span');
+        swatch.className = 'monthly-calendar-swatch';
+        swatch.style.backgroundColor = calendarColorAtIndex(index);
+
+        const name = document.createElement('span');
+        name.textContent = calendar.name;
+
+        label.append(checkbox, swatch, name);
+        monthlyCalendarOptions.appendChild(label);
+    });
+}
+
+async function saveMonthlyCalendarSelection() {
+    const calendarIds = Array.from(
+        monthlyCalendarOptions.querySelectorAll('input[type="checkbox"]:checked'),
+        checkbox => checkbox.dataset.calendarId
+    );
+    monthlyCalendarSaveButton.disabled = true;
+    monthlyCalendarStatus.textContent = 'Saving calendar selection…';
+
+    try {
+        const result = await calendarApiFetch('/api/calendar/selection', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ calendar_ids: calendarIds }),
+        });
+        monthlySelectedCalendarIds = result.selected_ids;
+        await loadMonthlyCalendarEvents();
+    } catch (error) {
+        monthlyCalendarStatus.textContent = `Could not save calendars: ${error.message}`;
+    } finally {
+        monthlyCalendarSaveButton.disabled = false;
+    }
+}
+
+async function loadMonthlyCalendarEvents() {
+    if (!monthlyStressDates) return;
+
+    monthlyCalendarStatus.textContent = 'Syncing calendar events…';
+    const params = new URLSearchParams({
+        from: monthlyStressDates[0],
+        to: monthlyStressDates[monthlyStressDates.length - 1],
+    });
+
+    try {
+        const result = await calendarApiFetch(`/api/calendar/events?${params}`);
+        monthlyCalendarConfigured = result.configured === true;
+        monthlySelectedCalendarIds = result.selected_ids || [];
+        monthlyCalendarEvents = result.events || [];
+        if (!monthlyCalendarConfigured) {
+            monthlyCalendarStatus.textContent = 'iCloud Calendar is not configured.';
+        } else if (monthlySelectedCalendarIds.length === 0) {
+            monthlyCalendarStatus.textContent = 'No calendars selected. Choose calendars to connect.';
+        } else {
+            monthlyCalendarStatus.textContent =
+                `${monthlyCalendarEvents.length} event(s) from ` +
+                `${monthlySelectedCalendarIds.length} selected calendar(s).`;
+        }
+    } catch (error) {
+        monthlyCalendarEvents = [];
+        monthlyCalendarStatus.textContent = `Calendar sync failed: ${error.message}`;
+    }
+
+    renderMonthlyPhaseHeatmap(
+        monthlyStressDates,
+        monthlyStressDailyData,
+        monthlyStressPriorDayData,
+        monthlyCalendarEvents
+    );
+}
+
 function renderMonthlyStressData() {
     if (!monthlyStressDates || !monthlyStressDailyData) return;
 
@@ -229,7 +403,8 @@ function renderMonthlyStressData() {
     renderMonthlyPhaseHeatmap(
         monthlyStressDates,
         monthlyStressDailyData,
-        monthlyStressPriorDayData
+        monthlyStressPriorDayData,
+        monthlyCalendarEvents
     );
 }
 
@@ -516,15 +691,11 @@ function collectPhaseValues(records, previousRecords, phase) {
 
 function getPhaseHeatmapColor(value) {
     const stops = [
-        { value: 15, color: [22, 163, 74] },
-        { value: 25, color: [37, 99, 235] },
-        { value: 35, color: [14, 165, 233] },
+        { value: 15, color: [59, 130, 246] },
+        { value: 30, color: [34, 197, 94] },
         { value: 45, color: [250, 204, 21] },
-        { value: 50, color: [251, 146, 60] },
-        { value: 55, color: [249, 115, 22] },
-        { value: 60, color: [234, 88, 12] },
-        { value: 67, color: [220, 38, 38] },
-        { value: 75, color: [127, 29, 29] },
+        { value: 60, color: [249, 115, 22] },
+        { value: 75, color: [239, 68, 68] },
     ];
     const boundedValue = Math.max(15, Math.min(75, value));
     const upperIndex = stops.findIndex(stop => stop.value >= boundedValue);
@@ -574,13 +745,85 @@ function interpolateMissingPhaseValues(values) {
     });
 }
 
-function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData) {
+function calendarColorAtIndex(index) {
+    const safeIndex = Math.max(index, 0);
+    if (safeIndex < MONTHLY_CALENDAR_COLORS.length) {
+        return MONTHLY_CALENDAR_COLORS[safeIndex];
+    }
+
+    const hue = (safeIndex * 137.508) % 360;
+    return `hsl(${hue.toFixed(1)} 78% 66%)`;
+}
+
+function calendarColor(calendarId) {
+    const index = monthlyCalendars.findIndex(calendar => calendar.id === calendarId);
+    return calendarColorAtIndex(index);
+}
+
+function calendarEventTooltip(event) {
+    if (event.all_day) {
+        return `${event.title}\n${event.calendar_name} · All day`;
+    }
+
+    const start = new Date(event.start);
+    const end = new Date(event.end);
+    const formatTime = value => value.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+    return `${event.title}\n${event.calendar_name} · ${formatTime(start)}–${formatTime(end)}`;
+}
+
+function renderCalendarFlags(heatmap, dates, events) {
+    const label = document.createElement('div');
+    label.className = 'phase-row-label monthly-calendar-day-label';
+    label.textContent = 'Events';
+    heatmap.appendChild(label);
+
+    dates.forEach(date => {
+        const dayCell = document.createElement('div');
+        dayCell.className = 'monthly-calendar-day';
+        dayCell.setAttribute('role', 'gridcell');
+
+        const dayEvents = events.filter(
+            event => event.start_date <= date && event.end_date >= date
+        );
+        dayCell.setAttribute('aria-label', `${date}: ${dayEvents.length} calendar event(s)`);
+
+        dayEvents.slice(0, 2).forEach(event => {
+            const flag = document.createElement('button');
+            flag.type = 'button';
+            flag.className = 'calendar-event-flag';
+            flag.style.setProperty('--calendar-color', calendarColor(event.calendar_id));
+            flag.title = calendarEventTooltip(event);
+            flag.setAttribute('aria-label', calendarEventTooltip(event).replace(/\n/g, ', '));
+            dayCell.appendChild(flag);
+        });
+
+        if (dayEvents.length > 2) {
+            const more = document.createElement('span');
+            more.className = 'calendar-event-more';
+            more.textContent = `+${dayEvents.length - 2}`;
+            more.title = dayEvents.slice(2).map(calendarEventTooltip).join('\n\n');
+            dayCell.appendChild(more);
+        }
+
+        heatmap.appendChild(dayCell);
+    });
+}
+
+function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) {
     const heatmap = document.getElementById('monthly-phase-heatmap');
     const summary = document.getElementById('monthly-phase-summary');
     heatmap.replaceChildren();
     summary.replaceChildren();
 
-    heatmap.appendChild(document.createElement('div'));
+    renderCalendarFlags(heatmap, dates, events);
+
+    const dateAxisLabel = document.createElement('div');
+    dateAxisLabel.className = 'phase-row-label';
+    dateAxisLabel.textContent = 'Date';
+    heatmap.appendChild(dateAxisLabel);
     dates.forEach((date, index) => {
         const header = document.createElement('div');
         header.className = 'phase-date-header';

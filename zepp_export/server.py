@@ -9,12 +9,16 @@ Run with: python -m zepp_export serve --port 8080
 
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 
 from .client import ZeppClient
+from .calendar_sync import (
+    CalendarSyncError,
+    InvalidCalendarSelectionError,
+)
 from .exceptions import ZeppAuthError, ZeppAPIError
 
 CACHE_DIR = Path(__file__).resolve().parent / "data"
@@ -59,11 +63,12 @@ def _is_empty(data) -> bool:
     return False
 
 
-def create_app(client: ZeppClient) -> Flask:
+def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
     """Create and configure the Flask app.
 
     Args:
         client: An authenticated ZeppClient instance.
+        calendar_sync: Optional read-only iCloud Calendar client.
 
     Returns:
         Configured Flask app.
@@ -84,6 +89,70 @@ def create_app(client: ZeppClient) -> Flask:
     @app.route("/static/<path:filename>")
     def serve_static(filename):
         return send_from_directory(static_dir, filename)
+
+    @app.route("/api/calendar/calendars")
+    def api_calendar_calendars():
+        if calendar_sync is None:
+            return jsonify({"configured": False, "calendars": [], "selected_ids": []})
+        try:
+            calendars = calendar_sync.list_calendars()
+            return jsonify({
+                "configured": True,
+                "calendars": calendars,
+                "selected_ids": calendar_sync.selected_calendar_ids(),
+            })
+        except CalendarSyncError as e:
+            return jsonify({"error": str(e)}), 502
+
+    @app.route("/api/calendar/selection", methods=["PUT"])
+    def api_calendar_selection():
+        if calendar_sync is None:
+            return jsonify({"error": "iCloud Calendar is not configured on this server."}), 503
+
+        payload = request.get_json()
+        calendar_ids = payload.get("calendar_ids") if isinstance(payload, dict) else None
+        if not isinstance(calendar_ids, list) or not all(
+            isinstance(calendar_id, str) for calendar_id in calendar_ids
+        ):
+            return jsonify({"error": "calendar_ids must be a list of calendar IDs."}), 400
+
+        try:
+            selected_ids = calendar_sync.select_calendars(calendar_ids)
+            return jsonify({"selected_ids": selected_ids})
+        except InvalidCalendarSelectionError as e:
+            return jsonify({"error": str(e)}), 400
+        except CalendarSyncError as e:
+            return jsonify({"error": str(e)}), 502
+
+    @app.route("/api/calendar/events")
+    def api_calendar_events():
+        if calendar_sync is None:
+            return jsonify({"configured": False, "selected_ids": [], "events": []})
+
+        try:
+            start_date = date.fromisoformat(request.args.get("from", ""))
+            end_date = date.fromisoformat(request.args.get("to", ""))
+        except ValueError:
+            return jsonify({"error": "from and to must be ISO dates (YYYY-MM-DD)."}), 400
+        if end_date < start_date or (end_date - start_date).days > 62:
+            return jsonify({"error": "The requested calendar range must be between 1 and 63 days."}), 400
+
+        try:
+            selected_ids = calendar_sync.selected_calendar_ids()
+            if not selected_ids:
+                return jsonify({
+                    "configured": True,
+                    "selected_ids": [],
+                    "events": [],
+                })
+            events = calendar_sync.events(start_date, end_date)
+            return jsonify({
+                "configured": True,
+                "selected_ids": selected_ids,
+                "events": events,
+            })
+        except CalendarSyncError as e:
+            return jsonify({"error": str(e)}), 502
 
     # ------------------------------------------------------------------
     # API routes

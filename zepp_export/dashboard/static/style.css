@@ -434,6 +434,61 @@ main {
     margin-bottom: 0;
 }
 
+.monthly-calendar-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+}
+
+.monthly-calendar-status,
+.monthly-calendar-picker p {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.monthly-calendar-picker {
+    margin-top: 10px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(26, 29, 39, 0.65);
+}
+
+.monthly-calendar-picker p {
+    margin: 0 0 10px;
+}
+
+.monthly-calendar-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin-bottom: 12px;
+}
+
+.monthly-calendar-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text);
+    font-size: 0.85rem;
+}
+
+.monthly-calendar-option input {
+    accent-color: var(--accent);
+}
+
+.monthly-calendar-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.monthly-calendar-picker button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 .monthly-heatmap-scale {
     display: flex;
     align-items: center;
@@ -448,15 +503,11 @@ main {
     border-radius: 999px;
     background: linear-gradient(
         90deg,
-        #16a34a 0%,
-        #2563eb 16.67%,
-        #0ea5e9 33.33%,
+        #3b82f6 0%,
+        #22c55e 25%,
         #facc15 50%,
-        #fb923c 58.33%,
-        #f97316 66.67%,
-        #ea580c 75%,
-        #dc2626 86.67%,
-        #7f1d1d 100%
+        #f97316 75%,
+        #ef4444 100%
     );
 }
 
@@ -476,6 +527,57 @@ main {
     gap: 4px;
     width: 100%;
     min-width: 716px;
+}
+
+.monthly-calendar-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.monthly-calendar-day-label {
+    color: var(--text-muted);
+    font-size: 0.65rem;
+}
+
+.calendar-event-flag {
+    position: relative;
+    width: 14px;
+    height: 15px;
+    flex: 0 0 15px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: help;
+}
+
+.calendar-event-flag::before {
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    width: 2px;
+    height: 12px;
+    background: var(--calendar-color);
+    content: "";
+}
+
+.calendar-event-flag::after {
+    position: absolute;
+    top: 2px;
+    left: 5px;
+    width: 8px;
+    height: 6px;
+    background: var(--calendar-color);
+    clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%);
+    content: "";
+}
+
+.calendar-event-more {
+    color: var(--text-muted);
+    font-size: 0.6rem;
+    line-height: 1;
 }
 
 .phase-date-header,
