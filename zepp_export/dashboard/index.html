@@ -163,7 +163,7 @@
         <div class="monthly-stress-heading">
             <div>
                 <h2>Stress — last 30 days</h2>
-                <p class="chart-desc">Each point is the average stress for a 2-hour interval. Gaps mean no readings were recorded.</p>
+                <p id="monthly-stress-description" class="chart-desc">Each point is the average stress for a 2-hour interval. Gaps mean no readings were recorded.</p>
             </div>
             <div class="monthly-stress-legend" aria-label="Stress zones">
                 <span><i class="zone-dot relaxed"></i>Relaxed</span>
@@ -173,6 +173,11 @@
             </div>
         </div>
         <p id="monthly-stress-summary" class="monthly-stress-summary" aria-live="polite">Loading monthly stress…</p>
+        <div class="monthly-stress-bin-control">
+            <label for="monthly-stress-bin-size">Time window</label>
+            <input id="monthly-stress-bin-size" type="range" min="0.5" max="12" step="0.5" value="2">
+            <output id="monthly-stress-bin-label" for="monthly-stress-bin-size">2 hours</output>
+        </div>
         <div class="monthly-stress-toolbar" aria-label="Chart zoom controls">
             <button id="btn-monthly-zoom-out" class="nav-btn" type="button" title="Zoom out">&minus;</button>
             <button id="btn-monthly-zoom-in" class="nav-btn" type="button" title="Zoom in">+</button>
@@ -180,6 +185,40 @@
         </div>
         <div class="chart-container monthly-stress-chart-container">
             <canvas id="chart-monthly-stress" aria-label="Average stress by two-hour interval over the last 30 days"></canvas>
+        </div>
+
+        <div class="monthly-zone-heading">
+            <div>
+                <h3>Daily stress zones</h3>
+                <p class="chart-desc">Percentage of daily stress readings in each zone.</p>
+            </div>
+            <div class="monthly-stress-legend" aria-label="Stress zones">
+                <span><i class="zone-dot relaxed"></i>Relaxed</span>
+                <span><i class="zone-dot normal"></i>Normal</span>
+                <span><i class="zone-dot medium"></i>Medium</span>
+                <span><i class="zone-dot high"></i>High</span>
+            </div>
+        </div>
+        <div class="chart-container monthly-zone-chart-container">
+            <canvas id="chart-monthly-stress-zones" aria-label="Daily stress zone percentages over the last 30 days"></canvas>
+        </div>
+
+        <div class="monthly-phase-heading">
+            <div>
+                <h3>Stress by daily phase</h3>
+                <p class="chart-desc">Average stress per routine phase. Gaps are interpolated only when supported by at least 3 measured days; hover for data coverage. Sleep is assigned to the waking day.</p>
+            </div>
+            <div class="monthly-heatmap-scale" aria-label="Stress color scale from 15 to 75; values outside the range use endpoint colors">
+                <span>15</span>
+                <i class="heatmap-scale-gradient"></i>
+                <span>75</span>
+            </div>
+        </div>
+        <div class="monthly-phase-layout">
+            <div class="monthly-phase-scroll">
+                <div id="monthly-phase-heatmap" class="monthly-phase-grid" role="grid" aria-label="Stress average heatmap by daily phase"></div>
+            </div>
+            <aside id="monthly-phase-summary" class="monthly-phase-summary" aria-label="Seven-day phase averages"></aside>
         </div>
     </section>
 </main>

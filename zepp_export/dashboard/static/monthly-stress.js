@@ -4,6 +4,7 @@
 
 const MONTHLY_STRESS_DAYS = 30;
 let monthlyStressChart = null;
+let monthlyStressZoneChart = null;
 
 const dailyView = document.getElementById('daily-view');
 const monthlyView = document.getElementById('monthly-view');
@@ -11,9 +12,16 @@ const dayControls = document.getElementById('day-controls');
 const monthlyButton = document.getElementById('btn-monthly');
 const monthlyBackButton = document.getElementById('btn-monthly-back');
 const monthlyStressSummary = document.getElementById('monthly-stress-summary');
+const monthlyStressDescription = document.getElementById('monthly-stress-description');
 const monthlyZoomOutButton = document.getElementById('btn-monthly-zoom-out');
 const monthlyZoomInButton = document.getElementById('btn-monthly-zoom-in');
 const monthlyZoomResetButton = document.getElementById('btn-monthly-zoom-reset');
+const monthlyBinSizeInput = document.getElementById('monthly-stress-bin-size');
+const monthlyBinSizeLabel = document.getElementById('monthly-stress-bin-label');
+let monthlyStressBinHours = 2;
+let monthlyStressDates = null;
+let monthlyStressDailyData = null;
+let monthlyStressPriorDayData = null;
 
 function showMonthlyStressView(show) {
     dailyView.classList.toggle('hidden', show);
@@ -57,32 +65,53 @@ monthlyZoomResetButton.addEventListener('click', () => {
     if (monthlyStressChart) monthlyStressChart.resetZoom();
 });
 
+function formatBinSize(hours) {
+    return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
+function formatClockHour(hours) {
+    const totalMinutes = Math.round(hours * 60);
+    if (totalMinutes === 24 * 60) return '24:00';
+    const hour = Math.floor(totalMinutes / 60) % 24;
+    const minutes = totalMinutes % 60;
+    return `${String(hour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
 function stressReadingHour(time) {
     if (typeof time === 'number') {
         const date = new Date(time);
-        return Number.isNaN(date.getTime()) ? null : date.getHours();
+        if (Number.isNaN(date.getTime())) return null;
+        return date.getHours() + date.getMinutes() / 60;
     }
 
     if (typeof time === 'string') {
-        const clockTime = time.match(/^(\d{1,2}):\d{2}/);
-        if (clockTime) return Number(clockTime[1]);
+        const clockTime = time.match(/^(\d{1,2}):(\d{2})/);
+        if (clockTime) {
+            const hour = Number(clockTime[1]);
+            const minutes = Number(clockTime[2]);
+            if (hour < 24 && minutes < 60) return hour + minutes / 60;
+            return null;
+        }
 
         const date = new Date(time);
-        return Number.isNaN(date.getTime()) ? null : date.getHours();
+        if (Number.isNaN(date.getTime())) return null;
+        return date.getHours() + date.getMinutes() / 60;
     }
 
     return null;
 }
 
-function createMonthlyStressPoints(dates, dailyData) {
+function createMonthlyStressPoints(dates, dailyData, binHours) {
     const points = [];
     let totalStress = 0;
     let totalReadings = 0;
     let coveredBins = 0;
     let daysWithReadings = 0;
+    const binCount = Math.ceil(24 / binHours);
+    const binCountPerMonth = binCount * MONTHLY_STRESS_DAYS;
 
     dates.forEach((date, dateIndex) => {
-        const bins = Array.from({ length: 12 }, () => []);
+        const bins = Array.from({ length: binCount }, () => []);
         const records = dailyData[dateIndex];
 
         if (Array.isArray(records)) {
@@ -97,7 +126,7 @@ function createMonthlyStressPoints(dates, dailyData) {
                         return;
                     }
 
-                    bins[Math.floor(hour / 2)].push(value);
+                    bins[Math.floor(hour / binHours)].push(value);
                     totalStress += value;
                     totalReadings += 1;
                 });
@@ -108,18 +137,20 @@ function createMonthlyStressPoints(dates, dailyData) {
 
         const [year, month, day] = date.split('-').map(Number);
         bins.forEach((bin, binIndex) => {
-            const startHour = binIndex * 2;
-            const endHour = startHour + 2;
+            const startHour = binIndex * binHours;
+            const endHour = Math.min(startHour + binHours, 24);
             const average = bin.length
                 ? Math.round((bin.reduce((sum, value) => sum + value, 0) / bin.length) * 10) / 10
                 : null;
 
             if (average !== null) coveredBins += 1;
+            const dayStart = new Date(year, month - 1, day).getTime();
+            const middleHour = startHour + (endHour - startHour) / 2;
             points.push({
-                x: new Date(year, month - 1, day, startHour + 1).getTime(),
+                x: dayStart + middleHour * 60 * 60 * 1000,
                 y: average,
                 date,
-                binLabel: `${String(startHour).padStart(2, '0')}:00–${String(endHour).padStart(2, '0')}:00`,
+                binLabel: `${formatClockHour(startHour)}–${formatClockHour(endHour)}`,
             });
         });
     });
@@ -129,6 +160,7 @@ function createMonthlyStressPoints(dates, dailyData) {
         totalReadings,
         coveredBins,
         daysWithReadings,
+        binCountPerMonth,
         average: totalReadings
             ? Math.round((totalStress / totalReadings) * 10) / 10
             : null,
@@ -151,29 +183,62 @@ function createMonthlyStressDates() {
 
 async function loadMonthlyStress() {
     const dates = createMonthlyStressDates();
+    const firstDate = new Date(`${dates[0]}T00:00:00`);
+    firstDate.setDate(firstDate.getDate() - 1);
+    const priorDate = formatDate(firstDate);
     monthlyStressSummary.textContent = 'Loading stress readings…';
     showLoading();
 
     try {
-        const dailyData = await Promise.all(
-            dates.map(date => fetchJSON(`${API}/api/stress/${date}`))
-        );
-        const result = createMonthlyStressPoints(dates, dailyData);
-
-        if (result.totalReadings === 0) {
-            monthlyStressSummary.textContent = 'No stress readings were found in the last 30 days.';
-        } else {
-            monthlyStressSummary.textContent =
-                `${result.daysWithReadings} of 30 days · ` +
-                `${result.coveredBins} of 360 two-hour intervals · ` +
-                `overall average ${result.average}/100`;
-        }
-
-        renderMonthlyStressChart(dates, result.points);
+        const [priorDayData, ...dailyData] = await Promise.all([
+            fetchJSON(`${API}/api/stress/${priorDate}`),
+            ...dates.map(date => fetchJSON(`${API}/api/stress/${date}`)),
+        ]);
+        monthlyStressDates = dates;
+        monthlyStressDailyData = dailyData;
+        monthlyStressPriorDayData = priorDayData;
+        renderMonthlyStressData();
     } finally {
         hideLoading();
     }
 }
+
+function renderMonthlyStressData() {
+    if (!monthlyStressDates || !monthlyStressDailyData) return;
+
+    const result = createMonthlyStressPoints(
+        monthlyStressDates,
+        monthlyStressDailyData,
+        monthlyStressBinHours
+    );
+    const binLabel = formatBinSize(monthlyStressBinHours);
+
+    if (result.totalReadings === 0) {
+        monthlyStressSummary.textContent = 'No stress readings were found in the last 30 days.';
+    } else {
+        monthlyStressSummary.textContent =
+            `${result.daysWithReadings} of 30 days · ` +
+            `${result.coveredBins} of ${result.binCountPerMonth} ${binLabel} intervals · ` +
+            `overall average ${result.average}/100`;
+    }
+
+    monthlyStressDescription.textContent =
+        `Each point is the average stress for a ${binLabel} interval. Gaps mean no readings were recorded.`;
+    renderMonthlyStressChart(monthlyStressDates, result.points);
+    renderMonthlyStressZoneChart(monthlyStressDates, monthlyStressDailyData);
+    renderMonthlyPhaseHeatmap(
+        monthlyStressDates,
+        monthlyStressDailyData,
+        monthlyStressPriorDayData
+    );
+}
+
+monthlyBinSizeInput.addEventListener('input', () => {
+    monthlyStressBinHours = Number(monthlyBinSizeInput.value);
+    monthlyBinSizeLabel.value = formatBinSize(monthlyStressBinHours);
+    monthlyBinSizeLabel.textContent = formatBinSize(monthlyStressBinHours);
+    renderMonthlyStressData();
+});
 
 function renderMonthlyStressChart(dates, points) {
     const canvas = document.getElementById('chart-monthly-stress');
@@ -292,4 +357,313 @@ function renderMonthlyStressChart(dates, points) {
             },
         },
     });
+}
+
+function renderMonthlyStressZoneChart(dates, dailyData) {
+    const canvas = document.getElementById('chart-monthly-stress-zones');
+    if (monthlyStressZoneChart) {
+        monthlyStressZoneChart.destroy();
+        monthlyStressZoneChart = null;
+    }
+
+    if (!window.Chart) return;
+
+    const zoneConfig = [
+        { key: 'relaxed', label: 'Relaxed', color: '#22c55e' },
+        { key: 'normal', label: 'Normal', color: '#3b82f6' },
+        { key: 'medium', label: 'Medium', color: '#f59e0b' },
+        { key: 'high', label: 'High', color: '#ef4444' },
+    ];
+
+    const datasets = zoneConfig.map(zone => ({
+        label: zone.label,
+        backgroundColor: zone.color,
+        borderColor: zone.color,
+        borderWidth: 0,
+        borderSkipped: false,
+        stack: 'stress-zones',
+        data: dates.map((date, dateIndex) => {
+            const [year, month, day] = date.split('-').map(Number);
+            const records = dailyData[dateIndex];
+            let value = null;
+
+            if (Array.isArray(records)) {
+                const record = records.find(item =>
+                    item && item.zone_percentages && item.zone_percentages[zone.key] != null
+                );
+                if (record) value = Number(record.zone_percentages[zone.key]);
+            }
+
+            return {
+                x: new Date(year, month - 1, day).getTime(),
+                y: Number.isFinite(value) ? value : null,
+                date,
+            };
+        }),
+    }));
+
+    const [startYear, startMonth, startDay] = dates[0].split('-').map(Number);
+    const [endYear, endMonth, endDay] = dates[dates.length - 1].split('-').map(Number);
+    const minDate = new Date(startYear, startMonth - 1, startDay).getTime();
+    const maxDate = new Date(endYear, endMonth - 1, endDay + 1).getTime();
+
+    monthlyStressZoneChart = new Chart(canvas, {
+        type: 'bar',
+        data: { datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 450 },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: '#1a1d27',
+                    borderColor: '#2a2d3a',
+                    borderWidth: 1,
+                    titleColor: '#e4e4e7',
+                    bodyColor: '#e4e4e7',
+                    callbacks: {
+                        title: items => items[0].raw.date,
+                        label: context => `${context.dataset.label}: ${context.parsed.y ?? '--'}%`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    type: 'time',
+                    stacked: true,
+                    min: minDate,
+                    max: maxDate,
+                    time: {
+                        unit: 'day',
+                        displayFormats: { day: 'MMM d' },
+                    },
+                    ticks: {
+                        color: '#8b8d97',
+                        maxTicksLimit: 15,
+                        maxRotation: 0,
+                    },
+                    grid: { color: 'rgba(42, 45, 58, 0.5)' },
+                    barPercentage: 0.8,
+                    categoryPercentage: 0.8,
+                },
+                y: {
+                    stacked: true,
+                    min: 0,
+                    max: 100,
+                    title: {
+                        display: true,
+                        text: 'Percentage',
+                        color: '#8b8d97',
+                    },
+                    ticks: {
+                        color: '#8b8d97',
+                        stepSize: 25,
+                        callback: value => `${value}%`,
+                    },
+                    grid: { color: 'rgba(42, 45, 58, 0.5)' },
+                },
+            },
+        },
+    });
+}
+
+const MONTHLY_PHASES = [
+    { key: 'sleep', label: 'Sleep', start: 22.25, end: 6.25, expectedMinutes: 480 },
+    { key: 'meditation', label: 'Meditation', start: 6.5, end: 8, expectedMinutes: 90 },
+    { key: 'morning', label: 'Morning', start: 8, end: 12, expectedMinutes: 240 },
+    { key: 'afternoon', label: 'Afternoon', start: 12, end: 16, expectedMinutes: 240 },
+    { key: 'evening', label: 'Evening', start: 16, end: 22, expectedMinutes: 360 },
+];
+
+function collectPhaseValues(records, previousRecords, phase) {
+    const values = [];
+
+    function collect(source, predicate) {
+        if (!Array.isArray(source)) return;
+        source.forEach(record => {
+            if (!record || !Array.isArray(record.readings)) return;
+            record.readings.forEach(reading => {
+                if (reading.value === null || reading.value === undefined) return;
+                const hour = stressReadingHour(reading.time);
+                const value = Number(reading.value);
+                if (hour === null || !predicate(hour) ||
+                    !Number.isFinite(value) || value < 0 || value > 100) return;
+                values.push(value);
+            });
+        });
+    }
+
+    if (phase.key === 'sleep') {
+        collect(previousRecords, hour => hour >= 22.25 && hour < 24);
+        collect(records, hour => hour >= 0 && hour < 6.25);
+    } else {
+        collect(records, hour => hour >= phase.start && hour < phase.end);
+    }
+
+    if (values.length === 0) return null;
+
+    const estimatedMinutes = values.length * 5;
+
+    return {
+        average: Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10,
+        coverage: Math.min(100, Math.round((estimatedMinutes / phase.expectedMinutes) * 100)),
+        readings: values.length,
+        interpolated: false,
+    };
+}
+
+function getPhaseHeatmapColor(value) {
+    const stops = [
+        { value: 15, color: [22, 163, 74] },
+        { value: 25, color: [37, 99, 235] },
+        { value: 35, color: [14, 165, 233] },
+        { value: 45, color: [250, 204, 21] },
+        { value: 50, color: [251, 146, 60] },
+        { value: 55, color: [249, 115, 22] },
+        { value: 60, color: [234, 88, 12] },
+        { value: 67, color: [220, 38, 38] },
+        { value: 75, color: [127, 29, 29] },
+    ];
+    const boundedValue = Math.max(15, Math.min(75, value));
+    const upperIndex = stops.findIndex(stop => stop.value >= boundedValue);
+    if (upperIndex <= 0) return `rgb(${stops[0].color.join(', ')})`;
+
+    const lower = stops[upperIndex - 1];
+    const upper = stops[upperIndex];
+    const ratio = (boundedValue - lower.value) / (upper.value - lower.value);
+    const color = lower.color.map((channel, index) =>
+        Math.round(channel + (upper.color[index] - channel) * ratio)
+    );
+    return `rgb(${color.join(', ')})`;
+}
+
+function averagePhaseValues(values) {
+    const available = values.filter(value => value !== null);
+    if (available.length === 0) return null;
+    return available.reduce((sum, value) => sum + value.average, 0) / available.length;
+}
+
+function interpolateMissingPhaseValues(values) {
+    const knownIndexes = values
+        .map((value, index) => value && value.readings >= 3 ? index : -1)
+        .filter(index => index !== -1);
+    if (knownIndexes.length < 3) return values;
+
+    return values.map((value, index) => {
+        if (value) return value;
+
+        const previousIndex = [...knownIndexes].reverse().find(knownIndex => knownIndex < index);
+        const nextIndex = knownIndexes.find(knownIndex => knownIndex > index);
+
+        if (previousIndex === undefined || nextIndex === undefined) return null;
+
+        const leftIndex = previousIndex;
+        const rightIndex = nextIndex;
+        const leftValue = values[leftIndex].average;
+        const rightValue = values[rightIndex].average;
+        const ratio = (index - leftIndex) / (rightIndex - leftIndex);
+
+        return {
+            average: Math.round((leftValue + (rightValue - leftValue) * ratio) * 10) / 10,
+            coverage: 0,
+            readings: 0,
+            interpolated: true,
+        };
+    });
+}
+
+function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData) {
+    const heatmap = document.getElementById('monthly-phase-heatmap');
+    const summary = document.getElementById('monthly-phase-summary');
+    heatmap.replaceChildren();
+    summary.replaceChildren();
+
+    heatmap.appendChild(document.createElement('div'));
+    dates.forEach((date, index) => {
+        const header = document.createElement('div');
+        header.className = 'phase-date-header';
+        header.textContent = index % 3 === 0
+            ? date.slice(8)
+            : '';
+        header.title = date;
+        heatmap.appendChild(header);
+    });
+
+    MONTHLY_PHASES.forEach(phase => {
+        const label = document.createElement('div');
+        label.className = 'phase-row-label';
+        label.textContent = phase.label;
+        heatmap.appendChild(label);
+
+        const observedValues = dates.map((date, dateIndex) => {
+            const previousRecords = dateIndex > 0 ? dailyData[dateIndex - 1] : priorDayData;
+            return collectPhaseValues(dailyData[dateIndex], previousRecords, phase);
+        });
+        const rowValues = interpolateMissingPhaseValues(observedValues);
+
+        rowValues.forEach((result, dateIndex) => {
+            const date = dates[dateIndex];
+            const cell = document.createElement('div');
+            cell.className = 'phase-cell';
+            cell.setAttribute('role', 'gridcell');
+
+            if (result) {
+                cell.style.backgroundColor = getPhaseHeatmapColor(result.average);
+                cell.title =
+                    `${date} · ${phase.label}\n` +
+                    `Average stress: ${result.average}/100` +
+                    `${result.interpolated ? ' (interpolated)' : ''}\n` +
+                    `Measured data coverage: ${result.coverage}% · ${result.readings} readings`;
+                cell.setAttribute(
+                    'aria-label',
+                    `${date}, ${phase.label}, average stress ${result.average}` +
+                    `${result.interpolated ? ', interpolated' : ''}, ` +
+                    `measured data coverage ${result.coverage} percent`
+                );
+            } else {
+                cell.classList.add('is-empty');
+                cell.title = `${date} · ${phase.label}\nNo complete phase data`;
+                cell.setAttribute('aria-label', `${date}, ${phase.label}, no complete phase data`);
+            }
+            heatmap.appendChild(cell);
+        });
+
+        const recentValues = rowValues.slice(-7);
+        const previousValues = rowValues.slice(-14, -7);
+        const recentAverage = averagePhaseValues(recentValues);
+        const previousAverage = averagePhaseValues(previousValues);
+
+        const summaryRow = document.createElement('div');
+        summaryRow.className = 'phase-summary-row';
+        summaryRow.dataset.phase = phase.key;
+        summaryRow.innerHTML = `
+            <span>${phase.label}</span>
+            <strong class="phase-summary-average">${
+                recentAverage === null ? '--' : `${Math.round(recentAverage)}`
+            }</strong>
+        `;
+
+        const trend = document.createElement('span');
+        trend.className = 'phase-summary-trend';
+        if (recentAverage !== null && previousAverage !== null) {
+            const delta = Math.round(recentAverage - previousAverage);
+            trend.textContent = delta === 0 ? '0' : `${delta > 0 ? '+' : ''}${delta}`;
+            trend.title = 'Change versus the previous 7 days';
+            trend.classList.add(delta < 0 ? 'improved' : delta > 0 ? 'worsened' : 'neutral');
+        } else {
+            trend.textContent = '—';
+            trend.className = 'phase-summary-trend neutral';
+        }
+
+        summaryRow.appendChild(trend);
+        summaryRow.dataset.summary = 'true';
+        summary.appendChild(summaryRow);
+    });
+
+    const title = document.createElement('p');
+    title.className = 'phase-summary-title';
+    title.textContent = '7-day average · trend';
+    summary.prepend(title);
 }
