@@ -749,6 +749,16 @@ function getCompleteDayIndexes(phaseSeries, dates) {
     );
 }
 
+function getLowestPhaseDayIndexes(values, completeDayIndexes) {
+    return completeDayIndexes
+        .map(index => ({ index, average: values[index].average }))
+        .sort((first, second) =>
+            first.average - second.average || first.index - second.index
+        )
+        .slice(0, 3)
+        .map(day => day.index);
+}
+
 function getPhaseEntries(values, dates, indexes) {
     return indexes.map(index => ({
         date: dates[index],
@@ -776,38 +786,6 @@ function buildMonthlyStressInsights(dates, phaseSeries, events) {
     const previousIndexes = completeDayIndexes.filter(
         index => index >= previousStart && index < recentStart
     );
-    const phaseLowInsights = [
-        { key: 'evening', label: 'Abend' },
-        { key: 'afternoon', label: 'Mittag' },
-        { key: 'morning', label: 'Morgen' },
-    ].map(({ key, label }) => {
-        const values = phaseSeries.get(key) || [];
-        const lowestDays = completeDayIndexes
-            .map(index => ({ date: dates[index], result: values[index] }))
-            .sort((first, second) => first.result.average - second.result.average)
-            .slice(0, 3);
-
-        if (lowestDays.length < 3) {
-            return `Für den ${label} liegen erst ${lowestDays.length} vollständige Tage vor; die drei niedrigsten Stresswerte lassen sich noch nicht vergleichen.`;
-        }
-
-        const datesText = lowestDays.map(day => formatInsightDate(day.date)).join(', ');
-        const average = Math.round(getMean(lowestDays.map(day => day.result.average)));
-        const zazenDays = lowestDays.filter(day =>
-            getEventsForDate(day.date, events).some(event =>
-                String(event.title || '').toLowerCase().includes('zazen')
-            )
-        ).length;
-        const hasZazenEvents = events.some(event =>
-            String(event.title || '').toLowerCase().includes('zazen')
-        );
-        const zazenNote = hasZazenEvents
-            ? ` An ${zazenDays} dieser Tage gab es Termine mit „zazen“ im Titel.`
-            : '';
-
-        return `Die niedrigsten Stresswerte am ${label} hattest du am ${datesText} (Ø ${average}/100).${zazenNote}`;
-    });
-
     const recentPhaseStats = MONTHLY_PHASES.map(phase => {
         const values = phaseSeries.get(phase.key) || [];
         return {
@@ -1005,7 +983,7 @@ function buildMonthlyStressInsights(dates, phaseSeries, events) {
     const phaseCounts = new Map();
     let globalCount = 0;
     candidates.forEach(candidate => {
-        if (selected.length >= 2) return;
+        if (selected.length >= 6) return;
         if (candidate.phaseKey) {
             const count = phaseCounts.get(candidate.phaseKey) || 0;
             if (count >= 2) return;
@@ -1017,7 +995,7 @@ function buildMonthlyStressInsights(dates, phaseSeries, events) {
         selected.push(candidate);
     });
 
-    return [...phaseLowInsights, ...selected.map(candidate => candidate.text)];
+    return selected.map(candidate => candidate.text);
 }
 
 function renderMonthlyPhaseInsights(dates, phaseSeries, events) {
@@ -1172,6 +1150,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
     const heatmap = document.getElementById('monthly-phase-heatmap');
     const summary = document.getElementById('monthly-phase-summary');
     const phaseSeries = new Map();
+    const phaseCells = new Map();
     heatmap.replaceChildren();
     summary.replaceChildren();
 
@@ -1204,6 +1183,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
         const rowValues = interpolateMissingPhaseValues(observedValues);
         phaseSeries.set(phase.key, rowValues);
 
+        const rowCells = [];
         rowValues.forEach((result, dateIndex) => {
             const date = dates[dateIndex];
             const cell = document.createElement('div');
@@ -1229,12 +1209,28 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
                 cell.title = `${date} · ${phase.label}\nNo complete phase data`;
                 cell.setAttribute('aria-label', `${date}, ${phase.label}, no complete phase data`);
             }
+            rowCells.push(cell);
             heatmap.appendChild(cell);
         });
-
+        phaseCells.set(phase.key, rowCells);
     });
 
     const completeDayIndexes = getCompleteDayIndexes(phaseSeries, dates);
+    ['sleep', 'meditation', 'morning', 'afternoon', 'evening'].forEach(phaseKey => {
+        const values = phaseSeries.get(phaseKey);
+        const cells = phaseCells.get(phaseKey);
+        const lowestIndexes = getLowestPhaseDayIndexes(values, completeDayIndexes);
+
+        lowestIndexes.forEach(index => {
+            cells[index].classList.add('is-phase-minimum');
+            cells[index].title += '\nAmong the 3 lowest stress values for this phase';
+            cells[index].setAttribute(
+                'aria-label',
+                `${cells[index].getAttribute('aria-label')}, one of this phase's three lowest stress values`
+            );
+        });
+    });
+
     const recentStart = Math.max(0, dates.length - 7);
     const previousStart = Math.max(0, dates.length - 14);
     MONTHLY_PHASES.forEach(phase => {
@@ -1281,3 +1277,5 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
     summary.prepend(title);
     renderMonthlyPhaseInsights(dates, phaseSeries, events);
 }
+
+showMonthlyStressView(true);
