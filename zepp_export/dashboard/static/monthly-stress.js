@@ -34,9 +34,9 @@ let monthlyCalendarEvents = [];
 let monthlyCalendarConfigured = false;
 
 const MONTHLY_CALENDAR_COLORS = [
-    '#a78bfa',
-    '#22d3ee',
+    '#3b82f6',
     '#f472b6',
+    '#22d3ee',
     '#a3e635',
     '#facc15',
     '#fb923c',
@@ -295,8 +295,9 @@ async function loadMonthlyCalendarSettings() {
 
 function renderMonthlyCalendarOptions() {
     monthlyCalendarOptions.replaceChildren();
+    const colors = getMonthlyCalendarColors();
 
-    monthlyCalendars.forEach((calendar, index) => {
+    monthlyCalendars.forEach(calendar => {
         const label = document.createElement('label');
         label.className = 'monthly-calendar-option';
 
@@ -308,7 +309,7 @@ function renderMonthlyCalendarOptions() {
 
         const swatch = document.createElement('span');
         swatch.className = 'monthly-calendar-swatch';
-        swatch.style.backgroundColor = calendarColorAtIndex(index);
+        swatch.style.backgroundColor = colors.get(calendar.id);
 
         const name = document.createElement('span');
         name.textContent = calendar.name;
@@ -691,14 +692,13 @@ function collectPhaseValues(records, previousRecords, phase) {
 
 function getPhaseHeatmapColor(value) {
     const stops = [
-        { value: 15, color: [59, 130, 246] },
-        { value: 30, color: [34, 197, 94] },
-        { value: 45, color: [250, 204, 21] },
-        { value: 60, color: [249, 115, 22] },
-        { value: 75, color: [239, 68, 68] },
+        { value: 15, color: [34, 197, 94] },
+        { value: 50, color: [250, 204, 21] },
+        { value: 80, color: [239, 68, 68] },
     ];
-    const boundedValue = Math.max(15, Math.min(75, value));
+    const boundedValue = Math.max(15, Math.min(85, value));
     const upperIndex = stops.findIndex(stop => stop.value >= boundedValue);
+    if (upperIndex === -1) return `rgb(${stops[stops.length - 1].color.join(', ')})`;
     if (upperIndex <= 0) return `rgb(${stops[0].color.join(', ')})`;
 
     const lower = stops[upperIndex - 1];
@@ -755,9 +755,38 @@ function calendarColorAtIndex(index) {
     return `hsl(${hue.toFixed(1)} 78% 66%)`;
 }
 
-function calendarColor(calendarId) {
-    const index = monthlyCalendars.findIndex(calendar => calendar.id === calendarId);
-    return calendarColorAtIndex(index);
+function getMonthlyCalendarColors() {
+    const colors = new Map();
+    const usedColors = new Set();
+
+    monthlyCalendars.forEach(calendar => {
+        const name = String(calendar.name || '').trim().toLowerCase();
+        const color = name === 'work'
+            ? '#3b82f6'
+            : name === 'health'
+                ? '#f472b6'
+                : null;
+        if (color && !usedColors.has(color)) {
+            colors.set(calendar.id, color);
+            usedColors.add(color);
+        }
+    });
+
+    let colorIndex = 0;
+    monthlyCalendars.forEach(calendar => {
+        if (colors.has(calendar.id)) return;
+
+        let color;
+        do {
+            color = calendarColorAtIndex(colorIndex);
+            colorIndex += 1;
+        } while (usedColors.has(color));
+
+        colors.set(calendar.id, color);
+        usedColors.add(color);
+    });
+
+    return colors;
 }
 
 function calendarEventTooltip(event) {
@@ -775,6 +804,7 @@ function calendarEventTooltip(event) {
 }
 
 function renderCalendarFlags(heatmap, dates, events) {
+    const colors = getMonthlyCalendarColors();
     const label = document.createElement('div');
     label.className = 'phase-row-label monthly-calendar-day-label';
     label.textContent = 'Events';
@@ -794,7 +824,10 @@ function renderCalendarFlags(heatmap, dates, events) {
             const flag = document.createElement('button');
             flag.type = 'button';
             flag.className = 'calendar-event-flag';
-            flag.style.setProperty('--calendar-color', calendarColor(event.calendar_id));
+            flag.style.setProperty(
+                '--calendar-color',
+                colors.get(event.calendar_id) || calendarColorAtIndex(0)
+            );
             flag.title = calendarEventTooltip(event);
             flag.setAttribute('aria-label', calendarEventTooltip(event).replace(/\n/g, ', '));
             dayCell.appendChild(flag);
@@ -854,6 +887,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
 
             if (result) {
                 cell.style.backgroundColor = getPhaseHeatmapColor(result.average);
+                cell.textContent = Math.round(result.average);
                 cell.title =
                     `${date} · ${phase.label}\n` +
                     `Average stress: ${result.average}/100` +

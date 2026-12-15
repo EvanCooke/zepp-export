@@ -503,10 +503,9 @@ main {
     border-radius: 999px;
     background: linear-gradient(
         90deg,
-        #3b82f6 0%,
-        #22c55e 25%,
+        #22c55e 0%,
         #facc15 50%,
-        #f97316 75%,
+        #ef4444 92.857%,
         #ef4444 100%
     );
 }
@@ -603,8 +602,14 @@ main {
 }
 
 .phase-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 5px;
+    color: #111827;
+    font-size: 0.6rem;
+    font-weight: 600;
     transition: transform 120ms ease, filter 120ms ease;
 }
 
