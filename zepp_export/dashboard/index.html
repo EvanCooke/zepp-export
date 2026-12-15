@@ -227,11 +227,16 @@
             <div id="monthly-calendar-options" class="monthly-calendar-options"></div>
             <button id="btn-calendar-save" class="nav-btn" type="button">Save selection</button>
         </div>
+        <div class="monthly-phase-scroll">
+            <div id="monthly-phase-heatmap" class="monthly-phase-grid" role="grid" aria-label="Stress average heatmap by daily phase"></div>
+        </div>
         <div class="monthly-phase-layout">
-            <div class="monthly-phase-scroll">
-                <div id="monthly-phase-heatmap" class="monthly-phase-grid" role="grid" aria-label="Stress average heatmap by daily phase"></div>
-            </div>
             <aside id="monthly-phase-summary" class="monthly-phase-summary" aria-label="Seven-day phase averages"></aside>
+            <aside class="monthly-phase-insights" aria-labelledby="monthly-phase-insights-title">
+                <h4 id="monthly-phase-insights-title">Deine Stress-Analyse</h4>
+                <p class="monthly-phase-insights-note">Wird täglich aktualisiert und berücksichtigt nur Tage mit gefüllten Kacheln in allen fünf Phasen; interpolierte, gefüllte Kacheln zählen mit. Kalenderbezüge sind Beobachtungen, keine Ursache-Wirkungs-Aussagen.</p>
+                <ul id="monthly-phase-insights-list" aria-live="polite"></ul>
+            </aside>
         </div>
     </section>
 </main>

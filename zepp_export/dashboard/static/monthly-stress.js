@@ -54,6 +54,25 @@ function showMonthlyStressView(show) {
 
 monthlyButton.addEventListener('click', () => showMonthlyStressView(true));
 monthlyBackButton.addEventListener('click', () => showMonthlyStressView(false));
+
+function scheduleDailyMonthlyRefresh() {
+    const now = new Date();
+    const nextRefresh = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        5
+    );
+
+    window.setTimeout(() => {
+        if (!monthlyView.classList.contains('hidden')) loadMonthlyDashboard();
+        scheduleDailyMonthlyRefresh();
+    }, nextRefresh.getTime() - now.getTime());
+}
+
+scheduleDailyMonthlyRefresh();
+
 monthlyCalendarPickerButton.addEventListener('click', async () => {
     const expanded = monthlyCalendarPickerButton.getAttribute('aria-expanded') === 'true';
     monthlyCalendarPickerButton.setAttribute('aria-expanded', String(!expanded));
@@ -716,6 +735,310 @@ function averagePhaseValues(values) {
     return available.reduce((sum, value) => sum + value.average, 0) / available.length;
 }
 
+function getMean(values) {
+    if (values.length === 0) return null;
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function getCompleteDayIndexes(phaseSeries, dates) {
+    return dates.map((_, index) => index).filter(index =>
+        MONTHLY_PHASES.every(phase => {
+            const result = (phaseSeries.get(phase.key) || [])[index];
+            return result !== null && result !== undefined;
+        })
+    );
+}
+
+function getPhaseEntries(values, dates, indexes) {
+    return indexes.map(index => ({
+        date: dates[index],
+        result: values[index],
+    }));
+}
+
+function formatInsightDate(date) {
+    return new Date(`${date}T12:00:00`).toLocaleDateString('de-DE', {
+        day: 'numeric',
+        month: 'long',
+    });
+}
+
+function getEventsForDate(date, events) {
+    return events.filter(event => event.start_date <= date && event.end_date >= date);
+}
+
+function buildMonthlyStressInsights(dates, phaseSeries, events) {
+    const candidates = [];
+    const completeDayIndexes = getCompleteDayIndexes(phaseSeries, dates);
+    const recentStart = Math.max(0, dates.length - 7);
+    const previousStart = Math.max(0, dates.length - 14);
+    const recentIndexes = completeDayIndexes.filter(index => index >= recentStart);
+    const previousIndexes = completeDayIndexes.filter(
+        index => index >= previousStart && index < recentStart
+    );
+    const phaseLowInsights = [
+        { key: 'evening', label: 'Abend' },
+        { key: 'afternoon', label: 'Mittag' },
+        { key: 'morning', label: 'Morgen' },
+    ].map(({ key, label }) => {
+        const values = phaseSeries.get(key) || [];
+        const lowestDays = completeDayIndexes
+            .map(index => ({ date: dates[index], result: values[index] }))
+            .sort((first, second) => first.result.average - second.result.average)
+            .slice(0, 3);
+
+        if (lowestDays.length < 3) {
+            return `Für den ${label} liegen erst ${lowestDays.length} vollständige Tage vor; die drei niedrigsten Stresswerte lassen sich noch nicht vergleichen.`;
+        }
+
+        const datesText = lowestDays.map(day => formatInsightDate(day.date)).join(', ');
+        const average = Math.round(getMean(lowestDays.map(day => day.result.average)));
+        const zazenDays = lowestDays.filter(day =>
+            getEventsForDate(day.date, events).some(event =>
+                String(event.title || '').toLowerCase().includes('zazen')
+            )
+        ).length;
+        const hasZazenEvents = events.some(event =>
+            String(event.title || '').toLowerCase().includes('zazen')
+        );
+        const zazenNote = hasZazenEvents
+            ? ` An ${zazenDays} dieser Tage gab es Termine mit „zazen“ im Titel.`
+            : '';
+
+        return `Die niedrigsten Stresswerte am ${label} hattest du am ${datesText} (Ø ${average}/100).${zazenNote}`;
+    });
+
+    const recentPhaseStats = MONTHLY_PHASES.map(phase => {
+        const values = phaseSeries.get(phase.key) || [];
+        return {
+            phase,
+            recent: getPhaseEntries(values, dates, recentIndexes),
+            previous: getPhaseEntries(values, dates, previousIndexes),
+        };
+    });
+
+    function addCandidate(type, text, score, phaseKey = null) {
+        candidates.push({ type, text, score, phaseKey });
+    }
+
+    const eligiblePhases = recentPhaseStats
+        .map(stat => ({ ...stat, average: getMean(stat.recent.map(entry => entry.result.average)) }))
+        .filter(stat => stat.average !== null && stat.recent.length >= 3);
+
+    if (eligiblePhases.length >= 3) {
+        const lowest = Math.min(...eligiblePhases.map(stat => stat.average));
+        const highest = Math.max(...eligiblePhases.map(stat => stat.average));
+        eligiblePhases.forEach(stat => {
+            if (stat.average === lowest) {
+                addCandidate(
+                    'lowest-phase',
+                    `In der ${stat.phase.label}-Phase war dein Stress in den letzten 7 Tagen im Schnitt am niedrigsten (${Math.round(stat.average)}/100).`,
+                    92,
+                    stat.phase.key
+                );
+            }
+            if (stat.average === highest) {
+                addCandidate(
+                    'highest-phase',
+                    `In der ${stat.phase.label}-Phase war dein Stress in den letzten 7 Tagen im Schnitt am höchsten (${Math.round(stat.average)}/100).`,
+                    72,
+                    stat.phase.key
+                );
+            }
+        });
+    }
+
+    // Ten independent checks across five phases form the 50-case phase insight pool.
+    recentPhaseStats.forEach(stat => {
+        const recentValues = stat.recent.map(entry => entry.result.average);
+        const previousValues = stat.previous.map(entry => entry.result.average);
+        const recentAverage = getMean(recentValues);
+        const previousAverage = getMean(previousValues);
+
+        if (recentValues.length >= 3 && previousValues.length >= 3) {
+            const delta = recentAverage - previousAverage;
+            const amount = Math.round(Math.abs(delta));
+            if (delta <= -5) {
+                addCandidate(
+                    'week-improved',
+                    `Der Stress in der ${stat.phase.label}-Phase ist gegenüber den vorherigen 7 Tagen um etwa ${amount} Punkte gesunken.`,
+                    90,
+                    stat.phase.key
+                );
+            } else if (delta >= 5) {
+                addCandidate(
+                    'week-increased',
+                    `Der Stress in der ${stat.phase.label}-Phase ist gegenüber den vorherigen 7 Tagen um etwa ${amount} Punkte gestiegen.`,
+                    89,
+                    stat.phase.key
+                );
+            } else if (Math.abs(delta) <= 2) {
+                addCandidate(
+                    'week-stable',
+                    `Der Stress in der ${stat.phase.label}-Phase blieb im Wochenvergleich weitgehend stabil (Ø ${Math.round(recentAverage)}/100).`,
+                    48,
+                    stat.phase.key
+                );
+            }
+        }
+
+        if (recentValues.length >= 4) {
+            const splitIndex = Math.ceil(recentValues.length / 2);
+            const firstHalf = getMean(recentValues.slice(0, splitIndex));
+            const secondHalf = getMean(recentValues.slice(splitIndex));
+            const trendDelta = secondHalf - firstHalf;
+            if (trendDelta <= -5) {
+                addCandidate(
+                    'recent-decrease',
+                    `Der Stress in der ${stat.phase.label}-Phase nimmt innerhalb der letzten Woche ab.`,
+                    83,
+                    stat.phase.key
+                );
+            } else if (trendDelta >= 5) {
+                addCandidate(
+                    'recent-increase',
+                    `Der Stress in der ${stat.phase.label}-Phase nimmt innerhalb der letzten Woche zu.`,
+                    84,
+                    stat.phase.key
+                );
+            }
+
+            const variance = getMean(recentValues.map(value => (value - recentAverage) ** 2));
+            if (variance !== null && Math.sqrt(variance) <= 6) {
+                addCandidate(
+                    'consistent',
+                    `Die Werte in der ${stat.phase.label}-Phase waren zuletzt recht konstant (Ø ${Math.round(recentAverage)}/100).`,
+                    58,
+                    stat.phase.key
+                );
+            }
+        }
+
+        const eventValues = stat.recent
+            .filter(entry => getEventsForDate(entry.date, events).length > 0)
+            .map(entry => entry.result.average);
+        const noEventValues = stat.recent
+            .filter(entry => getEventsForDate(entry.date, events).length === 0)
+            .map(entry => entry.result.average);
+        if (eventValues.length >= 2 && noEventValues.length >= 2) {
+            const eventDelta = getMean(eventValues) - getMean(noEventValues);
+            if (eventDelta <= -5) {
+                addCandidate(
+                    'event-lower',
+                    `An Tagen mit Kalendereinträgen war dein Stress in der ${stat.phase.label}-Phase im Schnitt niedriger.`,
+                    76,
+                    stat.phase.key
+                );
+            } else if (eventDelta >= 5) {
+                addCandidate(
+                    'event-higher',
+                    `An Tagen mit Kalendereinträgen war dein Stress in der ${stat.phase.label}-Phase im Schnitt höher.`,
+                    77,
+                    stat.phase.key
+                );
+            }
+        }
+    });
+
+    const dailyAverages = completeDayIndexes.map(index => {
+        const date = dates[index];
+        const values = MONTHLY_PHASES
+            .map(phase => (phaseSeries.get(phase.key) || [])[index])
+            .map(result => result.average);
+        return { date, index, average: getMean(values), phaseCount: values.length };
+    });
+    const recentDailyAverages = dailyAverages.filter(day => day.index >= recentStart);
+
+    if (recentDailyAverages.length > 0) {
+        const lowestDay = recentDailyAverages.reduce(
+            (lowest, day) => day.average < lowest.average ? day : lowest
+        );
+        const eventTitles = [...new Set(
+            getEventsForDate(lowestDay.date, events)
+                .map(event => event.title)
+                .filter(Boolean)
+        )].slice(0, 3);
+        const eventNote = eventTitles.length > 0
+            ? ` An diesem Tag waren Termine eingetragen: ${eventTitles.join(', ')}.`
+            : '';
+        addCandidate(
+            'lowest-day',
+            `Der niedrigste Tagesdurchschnitt der letzten 7 Tage lag am ${formatInsightDate(lowestDay.date)} bei ${Math.round(lowestDay.average)}/100 (über alle ${lowestDay.phaseCount} vollständigen Phasen).${eventNote}`,
+            100
+        );
+
+        const highestDay = recentDailyAverages.reduce(
+            (highest, day) => day.average > highest.average ? day : highest
+        );
+        if (highestDay.date !== lowestDay.date) {
+            addCandidate(
+                'highest-day',
+                `Der höchste Tagesdurchschnitt der letzten 7 Tage lag am ${formatInsightDate(highestDay.date)} bei ${Math.round(highestDay.average)}/100.`,
+                55
+            );
+        }
+    }
+
+    const previousDailyAverages = dailyAverages.filter(
+        day => day.index >= previousStart && day.index < recentStart
+    );
+    if (recentDailyAverages.length >= 3 && previousDailyAverages.length >= 3) {
+        const delta = getMean(recentDailyAverages.map(day => day.average)) -
+            getMean(previousDailyAverages.map(day => day.average));
+        if (delta >= 4 || delta <= -4) {
+            addCandidate(
+                'overall-week-change',
+                `Der durchschnittliche Stress über die gemessenen Phasen ist in den letzten 7 Tagen um etwa ${Math.round(Math.abs(delta))} Punkte ${delta > 0 ? 'gestiegen' : 'gesunken'}.`,
+                91
+            );
+        } else if (Math.abs(delta) <= 2) {
+            addCandidate(
+                'overall-week-stable',
+                'Der durchschnittliche Stress über die gemessenen Phasen blieb im Wochenvergleich ungefähr stabil.',
+                49
+            );
+        }
+    }
+
+    candidates.sort((first, second) => second.score - first.score);
+    const selected = [];
+    const phaseCounts = new Map();
+    let globalCount = 0;
+    candidates.forEach(candidate => {
+        if (selected.length >= 2) return;
+        if (candidate.phaseKey) {
+            const count = phaseCounts.get(candidate.phaseKey) || 0;
+            if (count >= 2) return;
+            phaseCounts.set(candidate.phaseKey, count + 1);
+        } else {
+            if (globalCount >= 2) return;
+            globalCount += 1;
+        }
+        selected.push(candidate);
+    });
+
+    return [...phaseLowInsights, ...selected.map(candidate => candidate.text)];
+}
+
+function renderMonthlyPhaseInsights(dates, phaseSeries, events) {
+    const list = document.getElementById('monthly-phase-insights-list');
+    list.replaceChildren();
+
+    const insights = buildMonthlyStressInsights(dates, phaseSeries, events);
+    if (insights.length === 0) {
+        const item = document.createElement('li');
+        item.textContent = 'Für belastbare Hinweise liegen noch nicht genügend gemessene Werte vor.';
+        list.appendChild(item);
+        return;
+    }
+
+    insights.forEach(text => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        list.appendChild(item);
+    });
+}
+
 function interpolateMissingPhaseValues(values) {
     const knownIndexes = values
         .map((value, index) => value && value.readings >= 3 ? index : -1)
@@ -848,6 +1171,7 @@ function renderCalendarFlags(heatmap, dates, events) {
 function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) {
     const heatmap = document.getElementById('monthly-phase-heatmap');
     const summary = document.getElementById('monthly-phase-summary');
+    const phaseSeries = new Map();
     heatmap.replaceChildren();
     summary.replaceChildren();
 
@@ -878,6 +1202,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
             return collectPhaseValues(dailyData[dateIndex], previousRecords, phase);
         });
         const rowValues = interpolateMissingPhaseValues(observedValues);
+        phaseSeries.set(phase.key, rowValues);
 
         rowValues.forEach((result, dateIndex) => {
             const date = dates[dateIndex];
@@ -907,8 +1232,19 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
             heatmap.appendChild(cell);
         });
 
-        const recentValues = rowValues.slice(-7);
-        const previousValues = rowValues.slice(-14, -7);
+    });
+
+    const completeDayIndexes = getCompleteDayIndexes(phaseSeries, dates);
+    const recentStart = Math.max(0, dates.length - 7);
+    const previousStart = Math.max(0, dates.length - 14);
+    MONTHLY_PHASES.forEach(phase => {
+        const rowValues = phaseSeries.get(phase.key);
+        const recentValues = completeDayIndexes
+            .filter(index => index >= recentStart)
+            .map(index => rowValues[index]);
+        const previousValues = completeDayIndexes
+            .filter(index => index >= previousStart && index < recentStart)
+            .map(index => rowValues[index]);
         const recentAverage = averagePhaseValues(recentValues);
         const previousAverage = averagePhaseValues(previousValues);
 
@@ -927,7 +1263,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
         if (recentAverage !== null && previousAverage !== null) {
             const delta = Math.round(recentAverage - previousAverage);
             trend.textContent = delta === 0 ? '0' : `${delta > 0 ? '+' : ''}${delta}`;
-            trend.title = 'Change versus the previous 7 days';
+            trend.title = 'Change versus the previous 7-day window, using complete days only';
             trend.classList.add(delta < 0 ? 'improved' : delta > 0 ? 'worsened' : 'neutral');
         } else {
             trend.textContent = '—';
@@ -941,6 +1277,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
 
     const title = document.createElement('p');
     title.className = 'phase-summary-title';
-    title.textContent = '7-day average · trend';
+    title.textContent = '7-day average · trend (complete days)';
     summary.prepend(title);
+    renderMonthlyPhaseInsights(dates, phaseSeries, events);
 }

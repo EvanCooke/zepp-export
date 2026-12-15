@@ -511,7 +511,10 @@ main {
 }
 
 .monthly-phase-layout {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
     margin-top: 16px;
 }
 
@@ -628,11 +631,10 @@ main {
 
 .monthly-phase-summary {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 12px;
-    border-top: 1px solid var(--border);
-    padding-top: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+    padding: 0;
 }
 
 .phase-summary-title {
@@ -678,6 +680,38 @@ main {
 
 .phase-summary-trend.neutral {
     color: var(--text-muted);
+}
+
+.monthly-phase-insights {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(26, 29, 39, 0.55);
+}
+
+.monthly-phase-insights h4 {
+    margin: 0 0 6px;
+    font-size: 0.95rem;
+}
+
+.monthly-phase-insights-note {
+    margin: 0 0 12px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.monthly-phase-insights ul {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding-left: 18px;
+}
+
+.monthly-phase-insights li {
+    padding-left: 2px;
+    font-size: 0.82rem;
+    line-height: 1.45;
 }
 
 .chart-legend {
@@ -801,7 +835,7 @@ footer a:hover {
     }
 
     .monthly-phase-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-bottom: 16px;
     }
 
     .monthly-stress-chart-container {
