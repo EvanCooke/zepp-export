@@ -697,7 +697,7 @@ function collectPhaseValues(records, previousRecords, phase) {
         collect(records, hour => hour >= phase.start && hour < phase.end);
     }
 
-    if (values.length === 0) return null;
+    if (values.length < 3) return null;
 
     const estimatedMinutes = values.length * 5;
 
@@ -705,7 +705,6 @@ function collectPhaseValues(records, previousRecords, phase) {
         average: Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10,
         coverage: Math.min(100, Math.round((estimatedMinutes / phase.expectedMinutes) * 100)),
         readings: values.length,
-        interpolated: false,
     };
 }
 
@@ -1017,35 +1016,6 @@ function renderMonthlyPhaseInsights(dates, phaseSeries, events) {
     });
 }
 
-function interpolateMissingPhaseValues(values) {
-    const knownIndexes = values
-        .map((value, index) => value && value.readings >= 3 ? index : -1)
-        .filter(index => index !== -1);
-    if (knownIndexes.length < 3) return values;
-
-    return values.map((value, index) => {
-        if (value) return value;
-
-        const previousIndex = [...knownIndexes].reverse().find(knownIndex => knownIndex < index);
-        const nextIndex = knownIndexes.find(knownIndex => knownIndex > index);
-
-        if (previousIndex === undefined || nextIndex === undefined) return null;
-
-        const leftIndex = previousIndex;
-        const rightIndex = nextIndex;
-        const leftValue = values[leftIndex].average;
-        const rightValue = values[rightIndex].average;
-        const ratio = (index - leftIndex) / (rightIndex - leftIndex);
-
-        return {
-            average: Math.round((leftValue + (rightValue - leftValue) * ratio) * 10) / 10,
-            coverage: 0,
-            readings: 0,
-            interpolated: true,
-        };
-    });
-}
-
 function calendarColorAtIndex(index) {
     const safeIndex = Math.max(index, 0);
     if (safeIndex < MONTHLY_CALENDAR_COLORS.length) {
@@ -1180,7 +1150,7 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
             const previousRecords = dateIndex > 0 ? dailyData[dateIndex - 1] : priorDayData;
             return collectPhaseValues(dailyData[dateIndex], previousRecords, phase);
         });
-        const rowValues = interpolateMissingPhaseValues(observedValues);
+        const rowValues = observedValues;
         phaseSeries.set(phase.key, rowValues);
 
         const rowCells = [];
@@ -1195,13 +1165,11 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
                 cell.textContent = Math.round(result.average);
                 cell.title =
                     `${date} · ${phase.label}\n` +
-                    `Average stress: ${result.average}/100` +
-                    `${result.interpolated ? ' (interpolated)' : ''}\n` +
+                    `Average stress: ${result.average}/100\n` +
                     `Measured data coverage: ${result.coverage}% · ${result.readings} readings`;
                 cell.setAttribute(
                     'aria-label',
-                    `${date}, ${phase.label}, average stress ${result.average}` +
-                    `${result.interpolated ? ', interpolated' : ''}, ` +
+                    `${date}, ${phase.label}, average stress ${result.average}, ` +
                     `measured data coverage ${result.coverage} percent`
                 );
             } else {

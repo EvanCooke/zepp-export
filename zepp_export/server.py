@@ -160,13 +160,14 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
 
     @app.route("/api/heart-rate/<date>")
     def api_heart_rate(date):
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("heart-rate", date)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_heart_rate(date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("heart-rate", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -174,13 +175,14 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
 
     @app.route("/api/sleep/<date>")
     def api_sleep(date):
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("sleep", date)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_sleep(date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("sleep", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -188,13 +190,14 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
 
     @app.route("/api/steps/<date>")
     def api_steps(date):
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("steps", date)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_steps(date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("steps", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -202,24 +205,32 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
 
     @app.route("/api/stress/<date>")
     def api_stress(date):
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("stress", date)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_stress(date, date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("stress", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
             return jsonify({"error": str(e)}), 500
 
     @app.route("/api/training-load")
-    def api_training_load():
-        today = datetime.now().strftime("%Y-%m-%d")
+    @app.route("/api/training-load/<date>")
+    def api_training_load(date=None):
+        date = date or datetime.now().strftime("%Y-%m-%d")
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
+            cached = _read_cache("training-load", date)
+            if cached is not None:
+                return jsonify(cached)
         try:
-            data = client.get_training_load(today, today)
-            _write_cache("training-load", today, data)
+            data = client.get_training_load(date, date)
+            if _is_today(date) or refresh or not _is_empty(data):
+                _write_cache("training-load", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
             return jsonify({"error": str(e)}), 500
@@ -229,14 +240,15 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
     def api_sport_load(date=None):
         if not date:
             date = datetime.now().strftime("%Y-%m-%d")
+        refresh = request.args.get("refresh") == "1"
         cache_key = date
-        if not _is_today(date):
+        if not _is_today(date) and not refresh:
             cached = _read_cache("sport-load", cache_key)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_sport_load(date, date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("sport-load", cache_key, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -244,13 +256,14 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
 
     @app.route("/api/phn/<date>")
     def api_phn(date):
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("phn", date)
             if cached is not None:
                 return jsonify(cached)
         try:
             data = client.get_phn(date, date)
-            if _is_today(date) or not _is_empty(data):
+            if _is_today(date) or refresh or not _is_empty(data):
                 _write_cache("phn", date, data)
             return jsonify(data)
         except (ZeppAuthError, ZeppAPIError) as e:
@@ -259,7 +272,8 @@ def create_app(client: ZeppClient, calendar_sync=None) -> Flask:
     @app.route("/api/summary/<date>")
     def api_summary(date):
         """Combined summary for the dashboard -- one call, all data."""
-        if not _is_today(date):
+        refresh = request.args.get("refresh") == "1"
+        if not _is_today(date) and not refresh:
             cached = _read_cache("summary", date)
             if cached is not None:
                 return jsonify(cached)

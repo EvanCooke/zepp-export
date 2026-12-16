@@ -56,7 +56,7 @@ datePicker.addEventListener('change', () => {
 
 async function fetchJSON(url) {
     try {
-        const resp = await fetch(url);
+        const resp = await fetch(url, { cache: 'no-store' });
         if (!resp.ok) return null;
         return await resp.json();
     } catch (e) {
@@ -378,13 +378,13 @@ async function loadAllData() {
 
     try {
         const [hr, sleep, steps, stressData, trainingData, sportData, phnData] = await Promise.all([
-            fetchJSON(`${API}/api/heart-rate/${dateStr}`),
-            fetchJSON(`${API}/api/sleep/${dateStr}`),
-            fetchJSON(`${API}/api/steps/${dateStr}`),
-            fetchJSON(`${API}/api/stress/${dateStr}`),
-            fetchJSON(`${API}/api/training-load`),
-            fetchJSON(`${API}/api/sport-load/${dateStr}`),
-            fetchJSON(`${API}/api/phn/${dateStr}`),
+            fetchJSON(`${API}/api/heart-rate/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/sleep/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/steps/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/stress/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/training-load/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/sport-load/${dateStr}?refresh=1`),
+            fetchJSON(`${API}/api/phn/${dateStr}?refresh=1`),
         ]);
 
         // Cache for CSV downloads
