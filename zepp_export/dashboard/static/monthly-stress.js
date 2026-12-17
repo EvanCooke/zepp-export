@@ -231,13 +231,16 @@ async function loadMonthlyStress() {
     const firstDate = new Date(`${dates[0]}T00:00:00`);
     firstDate.setDate(firstDate.getDate() - 1);
     const priorDate = formatDate(firstDate);
+    const refreshDates = new Set(dates.slice(-2));
     monthlyStressSummary.textContent = 'Loading stress readings…';
     showLoading();
 
     try {
         const [priorDayData, ...dailyData] = await Promise.all([
             fetchJSON(`${API}/api/stress/${priorDate}`),
-            ...dates.map(date => fetchJSON(`${API}/api/stress/${date}`)),
+            ...dates.map(date => fetchJSON(
+                `${API}/api/stress/${date}${refreshDates.has(date) ? '?refresh=1' : ''}`
+            )),
         ]);
         monthlyStressDates = dates;
         monthlyStressDailyData = dailyData;
@@ -253,7 +256,10 @@ async function loadMonthlyDashboard() {
     monthlyCalendarEvents = [];
     monthlyCalendarStatus.textContent = 'Checking saved calendar selection…';
 
-    await loadMonthlyStress();
+    await Promise.all([
+        loadMonthlyStress(),
+        loadMonthlyCalendarSettings(),
+    ]);
     await loadMonthlyCalendarEvents();
 }
 
@@ -1091,7 +1097,7 @@ function renderCalendarFlags(heatmap, dates, events) {
         );
         dayCell.setAttribute('aria-label', `${date}: ${dayEvents.length} calendar event(s)`);
 
-        dayEvents.slice(0, 2).forEach(event => {
+        dayEvents.slice(0, 3).forEach(event => {
             const flag = document.createElement('button');
             flag.type = 'button';
             flag.className = 'calendar-event-flag';
@@ -1104,11 +1110,11 @@ function renderCalendarFlags(heatmap, dates, events) {
             dayCell.appendChild(flag);
         });
 
-        if (dayEvents.length > 2) {
+        if (dayEvents.length > 3) {
             const more = document.createElement('span');
             more.className = 'calendar-event-more';
-            more.textContent = `+${dayEvents.length - 2}`;
-            more.title = dayEvents.slice(2).map(calendarEventTooltip).join('\n\n');
+            more.textContent = `+${dayEvents.length - 3}`;
+            more.title = dayEvents.slice(3).map(calendarEventTooltip).join('\n\n');
             dayCell.appendChild(more);
         }
 
