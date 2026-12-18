@@ -27,7 +27,6 @@ const monthlyBinSizeLabel = document.getElementById('monthly-stress-bin-label');
 let monthlyStressBinHours = 2;
 let monthlyStressDates = null;
 let monthlyStressDailyData = null;
-let monthlyStressPriorDayData = null;
 let monthlyCalendars = [];
 let monthlySelectedCalendarIds = [];
 let monthlyCalendarEvents = [];
@@ -228,23 +227,18 @@ function createMonthlyStressDates() {
 
 async function loadMonthlyStress() {
     const dates = createMonthlyStressDates();
-    const firstDate = new Date(`${dates[0]}T00:00:00`);
-    firstDate.setDate(firstDate.getDate() - 1);
-    const priorDate = formatDate(firstDate);
     const refreshDates = new Set(dates.slice(-2));
     monthlyStressSummary.textContent = 'Loading stress readings…';
     showLoading();
 
     try {
-        const [priorDayData, ...dailyData] = await Promise.all([
-            fetchJSON(`${API}/api/stress/${priorDate}`),
-            ...dates.map(date => fetchJSON(
+        const dailyData = await Promise.all(
+            dates.map(date => fetchJSON(
                 `${API}/api/stress/${date}${refreshDates.has(date) ? '?refresh=1' : ''}`
-            )),
-        ]);
+            ))
+        );
         monthlyStressDates = dates;
         monthlyStressDailyData = dailyData;
-        monthlyStressPriorDayData = priorDayData;
         renderMonthlyStressData();
     } finally {
         hideLoading();
@@ -398,7 +392,6 @@ async function loadMonthlyCalendarEvents() {
     renderMonthlyPhaseHeatmap(
         monthlyStressDates,
         monthlyStressDailyData,
-        monthlyStressPriorDayData,
         monthlyCalendarEvents
     );
 }
@@ -429,7 +422,6 @@ function renderMonthlyStressData() {
     renderMonthlyPhaseHeatmap(
         monthlyStressDates,
         monthlyStressDailyData,
-        monthlyStressPriorDayData,
         monthlyCalendarEvents
     );
 }
@@ -678,7 +670,19 @@ const MONTHLY_PHASES = [
     { key: 'evening', label: 'Evening', start: 16, end: 22, expectedMinutes: 360 },
 ];
 
-function collectPhaseValues(records, previousRecords, phase) {
+function formatPhaseTime(hour) {
+    const totalMinutes = Math.round(hour * 60);
+    const hours = Math.floor(totalMinutes / 60) % 24;
+    const minutes = totalMinutes % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+function getPhaseTimeSpan(phase) {
+    const nextDay = phase.end <= phase.start ? ' (next day)' : '';
+    return `${formatPhaseTime(phase.start)}–${formatPhaseTime(phase.end)}${nextDay}`;
+}
+
+function collectPhaseValues(records, nextRecords, phase) {
     const values = [];
 
     function collect(source, predicate) {
@@ -697,8 +701,8 @@ function collectPhaseValues(records, previousRecords, phase) {
     }
 
     if (phase.key === 'sleep') {
-        collect(previousRecords, hour => hour >= 22.25 && hour < 24);
-        collect(records, hour => hour >= 0 && hour < 6.25);
+        collect(records, hour => hour >= phase.start && hour < 24);
+        collect(nextRecords, hour => hour >= 0 && hour < phase.end);
     } else {
         collect(records, hour => hour >= phase.start && hour < phase.end);
     }
@@ -1122,7 +1126,7 @@ function renderCalendarFlags(heatmap, dates, events) {
     });
 }
 
-function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) {
+function renderMonthlyPhaseHeatmap(dates, dailyData, events = []) {
     const heatmap = document.getElementById('monthly-phase-heatmap');
     const summary = document.getElementById('monthly-phase-summary');
     const phaseSeries = new Map();
@@ -1146,15 +1150,20 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, priorDayData, events = []) 
         heatmap.appendChild(header);
     });
 
-    MONTHLY_PHASES.forEach(phase => {
+    const heatmapPhases = MONTHLY_PHASES
+        .filter(phase => phase.key !== 'sleep')
+        .concat(MONTHLY_PHASES.filter(phase => phase.key === 'sleep'));
+    heatmapPhases.forEach(phase => {
         const label = document.createElement('div');
         label.className = 'phase-row-label';
         label.textContent = phase.label;
+        label.title = `${phase.label}: ${getPhaseTimeSpan(phase)}`;
+        label.setAttribute('aria-label', `${phase.label}, ${getPhaseTimeSpan(phase)}`);
         heatmap.appendChild(label);
 
         const observedValues = dates.map((date, dateIndex) => {
-            const previousRecords = dateIndex > 0 ? dailyData[dateIndex - 1] : priorDayData;
-            return collectPhaseValues(dailyData[dateIndex], previousRecords, phase);
+            const nextRecords = dailyData[dateIndex + 1];
+            return collectPhaseValues(dailyData[dateIndex], nextRecords, phase);
         });
         const rowValues = observedValues;
         phaseSeries.set(phase.key, rowValues);
