@@ -27,6 +27,8 @@ const monthlyBinSizeLabel = document.getElementById('monthly-stress-bin-label');
 let monthlyStressBinHours = 2;
 let monthlyStressDates = null;
 let monthlyStressDailyData = null;
+let monthlySleepScores = new Map();
+let monthlySleepScoreError = null;
 let monthlyCalendars = [];
 let monthlySelectedCalendarIds = [];
 let monthlyCalendarEvents = [];
@@ -227,16 +229,50 @@ function createMonthlyStressDates() {
 
 async function loadMonthlyStress() {
     const dates = createMonthlyStressDates();
+    const sleepDates = dates.slice(1);
     const refreshDates = new Set(dates.slice(-2));
-    monthlyStressSummary.textContent = 'Loading stress readings…';
+    monthlyStressSummary.textContent = 'Loading stress readings and sleep scores…';
     showLoading();
 
     try {
-        const dailyData = await Promise.all(
-            dates.map(date => fetchJSON(
-                `${API}/api/stress/${date}${refreshDates.has(date) ? '?refresh=1' : ''}`
-            ))
-        );
+        const [dailyData, sleepResults] = await Promise.all([
+            Promise.all(
+                dates.map(date => fetchJSON(
+                    `${API}/api/stress/${date}${refreshDates.has(date) ? '?refresh=1' : ''}`
+                ))
+            ),
+            Promise.all(sleepDates.map(async date => {
+                try {
+                    return { sleep: await fetchJSON(`${API}/api/sleep/${date}`) };
+                } catch (error) {
+                    return { error };
+                }
+            })),
+        ]);
+        monthlySleepScores = new Map();
+        const failedSleepResults = [];
+        sleepResults.forEach(result => {
+            if (result.error) {
+                failedSleepResults.push(result.error);
+                return;
+            }
+
+            const sleep = result.sleep;
+            const hasScore = sleep && sleep.sleep_score !== null &&
+                sleep.sleep_score !== undefined && sleep.sleep_score !== '';
+            const score = hasScore ? Number(sleep.sleep_score) : NaN;
+            const phaseDate = getSleepScorePhaseDate(sleep);
+            if (phaseDate && hasScore && Number.isFinite(score) && score >= 0 && score <= 100) {
+                monthlySleepScores.set(phaseDate, score);
+            }
+        });
+        const firstSleepError = failedSleepResults[0];
+        monthlySleepScoreError = failedSleepResults.length
+            ? `Sleep scores unavailable for ${failedSleepResults.length} date(s): ` +
+                `${firstSleepError && firstSleepError.message
+                    ? firstSleepError.message
+                    : String(firstSleepError)}`
+            : null;
         monthlyStressDates = dates;
         monthlyStressDailyData = dailyData;
         renderMonthlyStressData();
@@ -392,6 +428,7 @@ async function loadMonthlyCalendarEvents() {
     renderMonthlyPhaseHeatmap(
         monthlyStressDates,
         monthlyStressDailyData,
+        monthlySleepScores,
         monthlyCalendarEvents
     );
 }
@@ -417,11 +454,15 @@ function renderMonthlyStressData() {
 
     monthlyStressDescription.textContent =
         `Each point is the average stress for a ${binLabel} interval. Gaps mean no readings were recorded.`;
+    if (monthlySleepScoreError) {
+        monthlyStressSummary.textContent += ` · ${monthlySleepScoreError}`;
+    }
     renderMonthlyStressChart(monthlyStressDates, result.points);
     renderMonthlyStressZoneChart(monthlyStressDates, monthlyStressDailyData);
     renderMonthlyPhaseHeatmap(
         monthlyStressDates,
         monthlyStressDailyData,
+        monthlySleepScores,
         monthlyCalendarEvents
     );
 }
@@ -680,6 +721,28 @@ function formatPhaseTime(hour) {
 function getPhaseTimeSpan(phase) {
     const nextDay = phase.end <= phase.start ? ' (next day)' : '';
     return `${formatPhaseTime(phase.start)}–${formatPhaseTime(phase.end)}${nextDay}`;
+}
+
+function getSleepScorePhaseDate(sleep) {
+    if (!sleep || typeof sleep.start !== 'string') return null;
+
+    const sleepStart = new Date(sleep.start);
+    if (Number.isNaN(sleepStart.getTime())) return null;
+
+    const sleepPhase = MONTHLY_PHASES.find(phase => phase.key === 'sleep');
+    const startHour = sleepStart.getHours() + sleepStart.getMinutes() / 60;
+    const phaseDate = new Date(sleepStart);
+    if (startHour < sleepPhase.end) {
+        phaseDate.setDate(phaseDate.getDate() - 1);
+    }
+    return formatDate(phaseDate);
+}
+
+function getSleepScoreCategory(score) {
+    if (score >= 90) return 'excellent';
+    if (score >= 80) return 'good';
+    if (score >= 60) return 'fair';
+    return 'poor';
 }
 
 function collectPhaseValues(records, nextRecords, phase) {
@@ -1126,7 +1189,7 @@ function renderCalendarFlags(heatmap, dates, events) {
     });
 }
 
-function renderMonthlyPhaseHeatmap(dates, dailyData, events = []) {
+function renderMonthlyPhaseHeatmap(dates, dailyData, sleepScores, events = []) {
     const heatmap = document.getElementById('monthly-phase-heatmap');
     const summary = document.getElementById('monthly-phase-summary');
     const phaseSeries = new Map();
@@ -1196,6 +1259,31 @@ function renderMonthlyPhaseHeatmap(dates, dailyData, events = []) {
             heatmap.appendChild(cell);
         });
         phaseCells.set(phase.key, rowCells);
+    });
+
+    const sleepScoreLabel = document.createElement('div');
+    sleepScoreLabel.className = 'phase-row-label';
+    sleepScoreLabel.textContent = 'Sleep Score (%)';
+    heatmap.appendChild(sleepScoreLabel);
+    dates.forEach(date => {
+        const scoreCell = document.createElement('div');
+        scoreCell.className = 'sleep-score-value';
+        scoreCell.setAttribute('role', 'gridcell');
+        const score = sleepScores.get(date);
+
+        if (score !== undefined) {
+            const category = getSleepScoreCategory(score);
+            scoreCell.classList.add(`is-${category}`);
+            scoreCell.textContent = category === 'excellent' ? '★' : String(score);
+            scoreCell.title = `${date} · Sleep Score: ${score}%`;
+            scoreCell.setAttribute(
+                'aria-label',
+                `${date}, ${category} sleep score, ${score} percent`
+            );
+        } else {
+            scoreCell.setAttribute('aria-label', `${date}, no sleep score available`);
+        }
+        heatmap.appendChild(scoreCell);
     });
 
     const completeDayIndexes = getCompleteDayIndexes(phaseSeries, dates);

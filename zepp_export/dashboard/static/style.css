@@ -635,6 +635,32 @@ main {
     border-style: dashed;
 }
 
+.sleep-score-value {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.sleep-score-value.is-poor {
+    color: #ef4444;
+}
+
+.sleep-score-value.is-fair {
+    color: #f59e0b;
+}
+
+.sleep-score-value.is-good {
+    color: #22c55e;
+}
+
+.sleep-score-value.is-excellent {
+    color: #3b82f6;
+    font-size: 0.9rem;
+}
+
 .monthly-phase-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
