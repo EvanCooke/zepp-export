@@ -6,6 +6,7 @@
     <title>zepp-export Dashboard</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -16,16 +17,20 @@
         <span class="subtitle">Personal Health Dashboard</span>
     </div>
     <div class="header-right">
-        <button id="btn-prev" class="nav-btn" title="Previous day">&larr;</button>
-        <input type="date" id="date-picker">
-        <button id="btn-next" class="nav-btn" title="Next day">&rarr;</button>
-        <button id="btn-today" class="nav-btn">Today</button>
+        <div id="day-controls" class="header-day-controls hidden">
+            <button id="btn-prev" class="nav-btn" title="Previous day">&larr;</button>
+            <input type="date" id="date-picker">
+            <button id="btn-next" class="nav-btn" title="Next day">&rarr;</button>
+            <button id="btn-today" class="nav-btn">Today</button>
+        </div>
+        <button id="btn-monthly" class="nav-btn hidden">Monthly stress</button>
+        <button id="btn-monthly-back" class="nav-btn">Back to day</button>
     </div>
 </header>
 
 <div id="sync-banner" class="sync-banner hidden"></div>
 
-<main>
+<main id="daily-view" class="hidden">
     <!-- Primary Summary Cards -->
     <section id="summary-cards" class="card-row">
         <div class="card summary-card" id="card-steps">
@@ -153,6 +158,89 @@
     </section>
 </main>
 
+<main id="monthly-view">
+    <section class="card chart-card monthly-stress-card">
+        <div class="monthly-phase-heading">
+            <div>
+                <h3>Stress by daily phase</h3>
+                <p class="chart-desc">Average stress per routine phase. A tile requires at least 3 stress readings in that phase; gaps indicate insufficient data. Sleep is assigned to the waking day.</p>
+            </div>
+            <div class="monthly-heatmap-scale" aria-label="Stress color scale from 15 to 85: green at 15, yellow at 50, red from 80">
+                <span>15</span>
+                <i class="heatmap-scale-gradient"></i>
+                <span>85</span>
+            </div>
+        </div>
+        <div class="monthly-calendar-controls">
+            <button id="btn-calendar-picker" class="nav-btn" type="button" aria-expanded="false">
+                Choose calendars
+            </button>
+            <span id="monthly-calendar-status" class="monthly-calendar-status" aria-live="polite">
+                Calendar markers are optional.
+            </span>
+        </div>
+        <div id="monthly-calendar-picker" class="monthly-calendar-picker hidden">
+            <p id="monthly-calendar-help">Enter ICLOUD_USERNAME and ICLOUD_APP_PASSWORD in your local .env file, then restart the dashboard.</p>
+            <div id="monthly-calendar-options" class="monthly-calendar-options"></div>
+            <button id="btn-calendar-save" class="nav-btn" type="button">Save selection</button>
+        </div>
+        <div class="monthly-phase-scroll">
+            <div id="monthly-phase-heatmap" class="monthly-phase-grid" role="grid" aria-label="Stress average heatmap by daily phase"></div>
+        </div>
+        <div class="monthly-phase-layout">
+            <aside id="monthly-phase-summary" class="monthly-phase-summary" aria-label="Seven-day phase averages"></aside>
+            <aside class="monthly-phase-insights" aria-labelledby="monthly-phase-insights-title">
+                <h4 id="monthly-phase-insights-title">Deine Stress-Analyse</h4>
+                <p class="monthly-phase-insights-note">Wird täglich aktualisiert und berücksichtigt nur Tage mit mindestens drei Stressmessungen in allen fünf Phasen. Kalenderbezüge sind Beobachtungen, keine Ursache-Wirkungs-Aussagen.</p>
+                <ul id="monthly-phase-insights-list" aria-live="polite"></ul>
+            </aside>
+        </div>
+        <div class="monthly-stress-heading">
+            <div>
+                <h2>Stress — last 30 days</h2>
+                <p id="monthly-stress-description" class="chart-desc">Each point is the average stress for a 2-hour interval. Gaps mean no readings were recorded.</p>
+            </div>
+            <div class="monthly-stress-legend" aria-label="Stress zones">
+                <span><i class="zone-dot relaxed"></i>Relaxed</span>
+                <span><i class="zone-dot normal"></i>Normal</span>
+                <span><i class="zone-dot medium"></i>Medium</span>
+                <span><i class="zone-dot high"></i>High</span>
+            </div>
+        </div>
+        <p id="monthly-stress-summary" class="monthly-stress-summary" aria-live="polite">Loading monthly stress…</p>
+        <div class="monthly-stress-bin-control">
+            <label for="monthly-stress-bin-size">Time window</label>
+            <input id="monthly-stress-bin-size" type="range" min="0.5" max="12" step="0.5" value="2">
+            <output id="monthly-stress-bin-label" for="monthly-stress-bin-size">2 hours</output>
+        </div>
+        <div class="monthly-stress-toolbar" aria-label="Chart zoom controls">
+            <button id="btn-monthly-zoom-out" class="nav-btn" type="button" title="Zoom out">&minus;</button>
+            <button id="btn-monthly-zoom-in" class="nav-btn" type="button" title="Zoom in">+</button>
+            <button id="btn-monthly-zoom-reset" class="nav-btn" type="button" title="Reset zoom">Reset zoom</button>
+        </div>
+        <div class="chart-container monthly-stress-chart-container">
+            <canvas id="chart-monthly-stress" aria-label="Average stress by two-hour interval over the last 30 days"></canvas>
+        </div>
+
+        <div class="monthly-zone-heading">
+            <div>
+                <h3>Daily stress zones</h3>
+                <p class="chart-desc">Percentage of daily stress readings in each zone.</p>
+            </div>
+            <div class="monthly-stress-legend" aria-label="Stress zones">
+                <span><i class="zone-dot relaxed"></i>Relaxed</span>
+                <span><i class="zone-dot normal"></i>Normal</span>
+                <span><i class="zone-dot medium"></i>Medium</span>
+                <span><i class="zone-dot high"></i>High</span>
+            </div>
+        </div>
+        <div class="chart-container monthly-zone-chart-container">
+            <canvas id="chart-monthly-stress-zones" aria-label="Daily stress zone percentages over the last 30 days"></canvas>
+        </div>
+
+    </section>
+</main>
+
 <footer>
     <p>Powered by <a href="https://github.com/evankp/zepp-export" target="_blank">zepp-export</a> &mdash; Your health data belongs to you.</p>
 </footer>
@@ -166,6 +254,7 @@
 <script src="/static/heart-rate.js"></script>
 <script src="/static/sleep.js"></script>
 <script src="/static/stress.js"></script>
+<script src="/static/monthly-stress.js"></script>
 <script src="/static/activity.js"></script>
 <script src="/static/training-load.js"></script>
 <script src="/static/sport-load.js"></script>

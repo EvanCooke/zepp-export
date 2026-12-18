@@ -13,6 +13,7 @@ Example::
 """
 
 import base64
+import os
 
 import requests
 from datetime import datetime, timedelta
@@ -32,6 +33,8 @@ class ZeppClient:
             https://user.huami.com/privacy/index.html browser cookies.
         user_id: Your numeric Zepp user ID.
         base_url: API base URL. Defaults to the US region.
+        timezone: IANA timezone used for event API requests. Defaults to
+            ``ZEPP_TIMEZONE`` or ``Europe/Berlin``.
     """
 
     REGIONS = {
@@ -40,7 +43,9 @@ class ZeppClient:
         "eu": "https://api-mifit-de2.zepp.com",
     }
 
-    def __init__(self, token: str, user_id: str, base_url: str = None):
+    def __init__(
+        self, token: str, user_id: str, base_url: str = None, timezone: str = None
+    ):
         if not token:
             raise ZeppAuthError(
                 "No token provided. Get one from "
@@ -53,6 +58,7 @@ class ZeppClient:
         self.token = token
         self.user_id = user_id
         self.base_url = (base_url or self.REGIONS["us"]).rstrip("/")
+        timezone = timezone or os.getenv("ZEPP_TIMEZONE", "Europe/Berlin")
 
         self._web_headers = {
             "apptoken": self.token,
@@ -65,7 +71,7 @@ class ZeppClient:
             "appplatform": "ios_phone",
             "appname": "com.huami.midong",
             "v": "2.0",
-            "timezone": "America/Chicago",
+            "timezone": timezone,
             "accept": "*/*",
         }
 

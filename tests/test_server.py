@@ -177,6 +177,119 @@ class TestCaching:
             assert resp2.status_code == 200
             assert mock_client.get_heart_rate.call_count == 1  # still 1
 
+    def test_sport_load_uses_dated_sync_cache(self, client, mock_client, tmp_path):
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache("sport-load", "2026-02-06", [{"daily_load": 85}])
+
+            response = client.get("/api/sport-load/2026-02-06")
+
+            assert response.status_code == 200
+            assert response.get_json() == [{"daily_load": 85}]
+            mock_client.get_sport_load.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("endpoint", "data_type", "client_method"),
+        [
+            ("/api/heart-rate/2026-02-06?refresh=1", "heart-rate", "get_heart_rate"),
+            ("/api/sleep/2026-02-06?refresh=1", "sleep", "get_sleep"),
+            ("/api/steps/2026-02-06?refresh=1", "steps", "get_steps"),
+            ("/api/stress/2026-02-06?refresh=1", "stress", "get_stress"),
+            (
+                "/api/training-load/2026-02-06?refresh=1",
+                "training-load",
+                "get_training_load",
+            ),
+            (
+                "/api/sport-load/2026-02-06?refresh=1",
+                "sport-load",
+                "get_sport_load",
+            ),
+            ("/api/phn/2026-02-06?refresh=1", "phn", "get_phn"),
+        ],
+    )
+    def test_refresh_query_replaces_historical_cache(
+        self, client, mock_client, tmp_path, endpoint, data_type, client_method
+    ):
+        cached_data = [{"stale": True}]
+        getattr(mock_client, client_method).return_value = []
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache(data_type, "2026-02-06", cached_data)
+
+            response = client.get(endpoint)
+
+            assert response.status_code == 200
+            assert response.get_json() != cached_data
+            assert _read_cache(data_type, "2026-02-06") == response.get_json()
+            assert getattr(mock_client, client_method).called
+
+    def test_summary_refresh_query_bypasses_historical_cache(
+        self, client, mock_client, tmp_path
+    ):
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache("summary", "2026-02-06", {"stale": True})
+
+            response = client.get("/api/summary/2026-02-06?refresh=1")
+
+            assert response.status_code == 200
+            assert response.get_json() != {"stale": True}
+            assert _read_cache("summary", "2026-02-06") == response.get_json()
+            mock_client.get_heart_rate.assert_called_once_with("2026-02-06")
+            mock_client.get_sleep.assert_called_once_with("2026-02-06")
+            mock_client.get_steps.assert_called_once_with("2026-02-06")
+            mock_client.get_stress.assert_called_once_with(
+                "2026-02-06", "2026-02-06"
+            )
+
+    def test_refresh_query_replaces_historical_cache_with_empty_data(
+        self, client, mock_client, tmp_path
+    ):
+        mock_client.get_stress.return_value = []
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            _write_cache("stress", "2026-02-06", [{"stale": True}])
+
+            response = client.get("/api/stress/2026-02-06?refresh=1")
+
+            assert response.status_code == 200
+            assert response.get_json() == []
+            assert _read_cache("stress", "2026-02-06") == []
+
+            monthly_response = client.get("/api/stress/2026-02-06")
+            assert monthly_response.get_json() == []
+            mock_client.get_stress.assert_called_once_with(
+                "2026-02-06", "2026-02-06"
+            )
+
+    def test_current_day_requests_refresh_and_replace_cache(
+        self, client, mock_client, tmp_path
+    ):
+        from datetime import datetime
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        endpoints = [
+            (f"/api/heart-rate/{today}", "heart-rate", "get_heart_rate"),
+            (f"/api/sleep/{today}", "sleep", "get_sleep"),
+            (f"/api/steps/{today}", "steps", "get_steps"),
+            (f"/api/stress/{today}", "stress", "get_stress"),
+            ("/api/training-load", "training-load", "get_training_load"),
+            (f"/api/sport-load/{today}", "sport-load", "get_sport_load"),
+            (f"/api/phn/{today}", "phn", "get_phn"),
+            (f"/api/summary/{today}", "summary", None),
+        ]
+
+        with patch("zepp_export.server.CACHE_DIR", tmp_path):
+            for endpoint, data_type, client_method in endpoints:
+                _write_cache(data_type, today, {"stale": True})
+                if client_method:
+                    getattr(mock_client, client_method).return_value = []
+
+                response = client.get(endpoint)
+
+                assert response.status_code == 200
+                assert response.get_json() != {"stale": True}
+                assert _read_cache(data_type, today) == response.get_json()
+                if client_method:
+                    assert getattr(mock_client, client_method).called
+
 
 class TestDashboard:
     """Test that the dashboard page is served."""
@@ -185,6 +298,17 @@ class TestDashboard:
         resp = client.get("/")
         assert resp.status_code == 200
         assert b"zepp-export" in resp.data
+
+    def test_monthly_stress_view_is_wired_into_dashboard(self, client):
+        response = client.get("/")
+
+        assert b'id="btn-monthly"' in response.data
+        assert b'id="monthly-view"' in response.data
+        assert b'/static/monthly-stress.js' in response.data
+
+        script_response = client.get("/static/monthly-stress.js")
+        assert script_response.status_code == 200
+        assert b"MONTHLY_STRESS_DAYS = 30" in script_response.data
 
 
 class TestErrorHandling:

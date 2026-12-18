@@ -70,18 +70,21 @@ appname: com.xiaomi.hm.health
 
 **Always use `appPlatform: web`** for programmatic access. The iOS/Android platform headers trigger response encryption that requires proprietary decryption.
 
-### Optional iOS-style Headers
+### Event API Headers
 
-If an endpoint requires iOS-style auth (some v2 endpoints), use:
+Event endpoints such as stress require iOS-style headers:
 
 ```
 apptoken: <your_auth_token>
 appplatform: ios_phone
 appname: com.huami.midong
 v: 2.0
-timezone: America/Chicago
+timezone: Europe/Berlin
 accept: */*
 ```
+
+The client uses `ZEPP_TIMEZONE` for this header when set; otherwise it defaults
+to `Europe/Berlin`. Set it to the IANA timezone configured on your device.
 
 ---
 

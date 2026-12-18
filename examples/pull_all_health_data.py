@@ -27,38 +27,44 @@ from zepp_export import ZeppClient, ZeppAuthError, ZeppAPIError
 load_dotenv()
 
 
-def main():
-    # Resolve token: env vars -> .env -> config file (12-factor order)
-    token = os.getenv("ZEPP_TOKEN") or os.getenv("HUAMI_APP_TOKEN")
-    user_id = os.getenv("ZEPP_USER_ID") or os.getenv("HUAMI_USER_ID")
-    base_url = os.getenv("ZEPP_BASE_URL")
+def main(from_date=None, to_date=None, client=None, output_file=None):
+    if from_date is None:
+        if len(sys.argv) >= 3:
+            from_date = sys.argv[1]
+            to_date = sys.argv[2]
+        elif len(sys.argv) == 2:
+            from_date = sys.argv[1]
+            to_date = from_date
+        else:
+            today = datetime.now().strftime("%Y-%m-%d")
+            from_date = today
+            to_date = today
+    elif to_date is None:
+        to_date = from_date
 
-    if not token or not user_id:
-        print("ERROR: Set ZEPP_TOKEN and ZEPP_USER_ID in your .env file")
-        print("See .env.example for details")
-        sys.exit(1)
+    if client is None:
+        token = os.getenv("ZEPP_TOKEN") or os.getenv("HUAMI_APP_TOKEN")
+        user_id = os.getenv("ZEPP_USER_ID") or os.getenv("HUAMI_USER_ID")
+        base_url = os.getenv("ZEPP_BASE_URL")
 
-    # Parse date arguments
-    if len(sys.argv) >= 3:
-        from_date = sys.argv[1]
-        to_date = sys.argv[2]
-    elif len(sys.argv) == 2:
-        from_date = sys.argv[1]
-        to_date = sys.argv[1]
+        if not token or not user_id:
+            print("ERROR: Set ZEPP_TOKEN and ZEPP_USER_ID in your .env file")
+            print("See .env.example for details")
+            sys.exit(1)
+
+        print("Zepp Health Data Extractor")
+        print(f"Date range: {from_date} to {to_date}")
+        print(f"User ID: {user_id}")
+
+        try:
+            client = ZeppClient(token=token, user_id=user_id, base_url=base_url)
+        except ZeppAuthError as e:
+            print(f"Auth error: {e}")
+            sys.exit(1)
     else:
-        today = datetime.now().strftime("%Y-%m-%d")
-        from_date = today
-        to_date = today
-
-    print("Zepp Health Data Extractor")
-    print(f"Date range: {from_date} to {to_date}")
-    print(f"User ID: {user_id}")
-
-    try:
-        client = ZeppClient(token=token, user_id=user_id, base_url=base_url)
-    except ZeppAuthError as e:
-        print(f"Auth error: {e}")
-        sys.exit(1)
+        print("Zepp Health Data Extractor")
+        print(f"Date range: {from_date} to {to_date}")
+        print(f"User ID: {getattr(client, 'user_id', 'configured')}")
 
     all_data = {
         "date_range": {"from": from_date, "to": to_date},
@@ -72,6 +78,7 @@ def main():
     try:
         hr = client.get_heart_rate(from_date)
         all_data["heart_rate_count"] = len(hr)
+        all_data["heart_rate"] = hr
         if hr:
             bpms = [r["bpm"] for r in hr]
             print(f"  Readings: {len(hr)}")
@@ -146,6 +153,7 @@ def main():
     try:
         training = client.get_training_load(from_date, to_date)
         all_data["training_load_count"] = len(training)
+        all_data["training_load"] = training
         print(f"  Found {len(training)} records")
         for t in training[-3:]:
             print(f"  ATL={t.get('atl')}  CTL={t.get('ctl')}  TSB={t.get('tsb')}  "
@@ -170,13 +178,16 @@ def main():
         print(f"  Error: {e}")
 
     # Export
-    export_file = f"health_data_{from_date}_to_{to_date}.json"
-    with open(export_file, "w", encoding="utf-8") as f:
-        json.dump(all_data, f, indent=2, default=str)
+    if output_file is not False:
+        export_file = output_file or f"health_data_{from_date}_to_{to_date}.json"
+        with open(export_file, "w", encoding="utf-8") as f:
+            json.dump(all_data, f, indent=2, default=str)
 
-    print(f"\n{'='*60}")
-    print(f"DONE! Data saved to {export_file}")
-    print(f"{'='*60}")
+        print(f"\n{'='*60}")
+        print(f"DONE! Data saved to {export_file}")
+        print(f"{'='*60}")
+
+    return all_data
 
 
 if __name__ == "__main__":
